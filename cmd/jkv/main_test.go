@@ -941,6 +941,34 @@ func TestSelectReleasePrefersTemurinAcrossVendors(t *testing.T) {
 	}
 }
 
+func TestSelectReleasePicksHighestVersionFromMisorderedCatalog(t *testing.T) {
+	// Snapshots up to sequence 23 sorted releases by string, putting Java 8
+	// first; latest and prefix selection must survive that order.
+	releases := []catalog.Release{
+		{Candidate: "java", Version: "8u512b09", Vendor: "temurin"},
+		{Candidate: "java", Version: "21.0.1+3", Vendor: "temurin"},
+		{Candidate: "java", Version: "21.0.8+9", Vendor: "temurin"},
+		{Candidate: "java", Version: "25.0.5.1+2", Vendor: "temurin"},
+		{Candidate: "java", Version: "21.0.8", Vendor: "dragonwell"},
+	}
+	got, err := selectRelease(releases, "")
+	if err != nil || got.Version != "25.0.5.1+2" {
+		t.Fatalf("latest = %#v, %v; want highest temurin", got, err)
+	}
+	got, err = selectRelease(releases, "21")
+	if err != nil || got.Version != "21.0.8+9" {
+		t.Fatalf("prefix 21 = %#v, %v; want newest temurin 21.x", got, err)
+	}
+	tomcat := []catalog.Release{
+		{Candidate: "tomcat", Version: "9.0.124", Vendor: "apache"},
+		{Candidate: "tomcat", Version: "11.0.29", Vendor: "apache"},
+	}
+	got, err = selectRelease(tomcat, "")
+	if err != nil || got.Version != "11.0.29" {
+		t.Fatalf("tomcat latest = %#v, %v", got, err)
+	}
+}
+
 func TestListDefaultColumnsHideGovernanceDetail(t *testing.T) {
 	s := store.New(t.TempDir())
 	seedTrustedCatalog(t, s, 1, testSnapshotRelease{candidate: "java", vendor: "temurin", version: "21.0.8+9", selector: "21.0.8+9-tem", url: "https://example.test/jdk.tar.gz", tier: "core"})
