@@ -139,12 +139,19 @@ func selectRelease(releases []catalog.Release, want string) (catalog.Release, er
 		return catalog.Release{}, notFoundErrorf("当前平台无可用稳定版本")
 	}
 	if want == "" || want == "latest" {
-		for _, r := range releases {
-			if r.Candidate != "java" || r.Vendor == "temurin" {
-				return r, nil
+		// The catalog contract is newest-first per vendor, but snapshots up to
+		// sequence 23 sorted by string and put Java 8 first. Pick the
+		// numerically highest version so latest can never regress.
+		best := -1
+		for i, r := range releases {
+			if r.Candidate == "java" && r.Vendor != "temurin" {
+				continue
+			}
+			if best < 0 || catalog.VersionLess(releases[best].Version, r.Version) {
+				best = i
 			}
 		}
-		return releases[0], nil
+		return releases[best], nil
 	}
 	for _, r := range releases {
 		if r.Version == want {
@@ -171,14 +178,35 @@ func selectRelease(releases []catalog.Release, want string) (catalog.Release, er
 	if len(matches) > 0 {
 		// 不带发行商后缀时，多个发行商命中同一主版本，优先 Temurin，
 		// 与 latest 的选择规则一致。
-		if vendor == "" {
+		if vendor == "" && candidateIsJava(matches) {
+			temurin := matches[:0]
 			for _, r := range matches {
 				if r.Vendor == "temurin" {
-					return r, nil
+					temurin = append(temurin, r)
 				}
 			}
+			if len(temurin) > 0 {
+				matches = temurin
+			}
 		}
-		return matches[0], nil
+		// Historical snapshots ordered releases by string; within matching
+		// versions prefer the numerically highest patch.
+		best := matches[0]
+		for _, r := range matches[1:] {
+			if catalog.VersionLess(best.Version, r.Version) {
+				best = r
+			}
+		}
+		return best, nil
 	}
 	return catalog.Release{}, notFoundErrorf("未找到版本 %q；先运行 jkv list %s", want, releases[0].Candidate)
+}
+
+func candidateIsJava(releases []catalog.Release) bool {
+	for _, r := range releases {
+		if r.Candidate == "java" {
+			return true
+		}
+	}
+	return false
 }
