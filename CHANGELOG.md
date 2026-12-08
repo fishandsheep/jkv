@@ -14,9 +14,10 @@
 
 ### Changed
 
+- **信任根内置于所有构建**（含 `go install`/源码构建）：源码构建与官方发布二进制行为一致，可直接验证签名 Catalog；`JKV_CATALOG_KEY_ID`/`JKV_CATALOG_PUBLIC_KEY` 环境变量仍可覆盖，显式置空表示禁用。
 - 缓存命中安装改为硬链接暂存（失败回退复制），不再重复拷贝整个安装包。
 - 下载 User-Agent 携带真实版本号（此前固定 `jkv/0.2`）。
-- 「签名 catalog 未配置可信公钥」错误提示给出可操作指引（官方安装器内置密钥；源码构建设置 `JKV_CATALOG_KEY_ID`/`JKV_CATALOG_PUBLIC_KEY`）。
+- 「签名 catalog 未配置可信公钥」错误提示给出可操作指引（仅出现在信任变量被显式置空或包含无效公钥时）。
 - `internal/catalog` 版本比较与稳定版判断的预编译正则，避免每次调用重新编译。
 
 ### Fixed

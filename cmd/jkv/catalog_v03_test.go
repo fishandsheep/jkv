@@ -101,13 +101,31 @@ func TestCatalogSettingsUsesBuildTimeTrustRoot(t *testing.T) {
 		catalogKeyID = originalKeyID
 		catalogPublicKeyBase64 = originalPublic
 	}()
-	t.Setenv("JKV_CATALOG_KEY_ID", "")
-	t.Setenv("JKV_CATALOG_PUBLIC_KEY", "")
-	t.Setenv("JKV_CATALOG_ENDPOINT", "")
-	t.Setenv("JKV_CATALOG_FALLBACK_ENDPOINT", "")
+	unsetEnv(t, "JKV_CATALOG_KEY_ID")
+	unsetEnv(t, "JKV_CATALOG_PUBLIC_KEY")
+	unsetEnv(t, "JKV_CATALOG_ENDPOINT")
+	unsetEnv(t, "JKV_CATALOG_FALLBACK_ENDPOINT")
 	keys, endpoints, err := catalogSettings()
 	if err != nil || len(keys) != 1 || len(endpoints) != 2 || endpoints[0].Name != "CNB" || endpoints[1].Name != "GitHub" {
 		t.Fatalf("keys = %#v, endpoints = %#v, err = %v", keys, endpoints, err)
+	}
+}
+
+// unsetEnv removes an environment variable for the test, restoring it after.
+// t.Setenv cannot express "unset", which catalogSettings distinguishes from
+// "explicitly empty" (an explicit opt-out from the embedded trust root).
+func unsetEnv(t *testing.T, name string) {
+	t.Helper()
+	original, present := os.LookupEnv(name)
+	t.Cleanup(func() {
+		if present {
+			_ = os.Setenv(name, original)
+		} else {
+			_ = os.Unsetenv(name)
+		}
+	})
+	if present {
+		_ = os.Unsetenv(name)
 	}
 }
 

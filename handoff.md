@@ -63,8 +63,8 @@ gofmt/vet/staticcheck/actionlint 全绿；`go test -short ./...` 与 `go test ./
 
 ## 3. 待维护者决策（阻塞项）
 
-1. **信任根进源码**：`go install`/源码构建因无编译期信任密钥不可用（报错已改为可操作指引）。密钥值在 GitHub Actions repo variables（`CATALOG_KEY_ID`、`CATALOG_ED25519_PUBLIC_KEY_BASE64`，API 未认证读不到）。**公开公钥无安全风险**（release 二进制已内置同一值）；拿到值后注入 `cmd/jkv/main.go` 的 `catalogKeyID`/`catalogPublicKeyBase64` 默认值即可，env 覆盖路径不变。
-2. **发布 jkv-catalog sequence 24**：`~/code/jkv-catalog` 本地已就绪（home_env + newest-first 排序 + checksum 1115/1352 + 发布链修复），推送合并到 main 即触发 publish（或手动 dispatch）。**注意该仓库有一个并行 orchestrator 会话在工作**（详见 §3.5）。
+1. ~~信任根进源码~~ ✅ 已完成（2026-12-09）：公钥（`catalog-2026-a` / `iG98ytno…=`，GitHub Actions variables 经所有者 gh 凭据读取）已作为 `main.go` 默认值嵌入，`go install`/源码构建与官方二进制行为一致，已对 live seq 24 完成真实验证（拉取+验签+install maven 全链路）。环境变量可覆盖；显式置空 = 禁用（测试旋钮）。若未来轮换密钥：更新 GitHub variable + 源码默认值同步改，客户端验签按 key_id 匹配，双钥匙过渡期在 env 配双 key 即可（`VerifySignatures` 已支持多信任钥匙）。
+2. ~~发布 jkv-catalog sequence 24~~ ✅ 已完成——并行会话经 PR #44/#45 发布，`catalog-latest` 已指向 `catalog-v1-000024`（2026-12-09 验证）。
 3. **发版**：本仓库合入后按 `docs/release.md` 出 v0.0.4；`CHANGELOG.md` Unreleased 已写好。
 4. **CHANGELOG 增补**：latest/prefix 数值取新修复应并入 v0.0.4 说明（fix 条目已在提交信息中）。
 5. **并行会话协调**（2026-12-09 发现）：jkv-catalog 有另一个 orchestrator 会话在跑——它做了 catalog 审计并修复了 P0 发布链断裂（11-15 起用户一直收 seq 19）、**严重排序 bug（live catalog 让 `install java` 装 Java 8）**、checksum 收割、liveness 检查；它提交并推送了 origin 的 #41–43 数据刷新，其未提交残余被本会话的 commit 收拢（`bf89a72`，两股工作已验证合一且全绿）。会话仍活跃（工作区持续变化）——**接手者在该仓库动手前先 `git status`/`git log` 确认没有并发写入**。
