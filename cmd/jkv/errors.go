@@ -31,3 +31,15 @@ func stateErrorf(format string, args ...any) error {
 func integrityErrorf(format string, args ...any) error {
 	return &cliError{code: exitIntegrity, err: fmt.Errorf(format, args...)}
 }
+
+// childExitError carries the wrapped command's exit code so `jkv exec` can
+// propagate it unchanged instead of masking it with a jkv failure code. A
+// zero exit never reaches this type because Run returns nil; negative codes
+// mean the child died to a signal and surface as exit 1.
+type childExitError struct{ code int }
+
+func (e *childExitError) Error() string {
+	return fmt.Sprintf("命令退出码 %d", e.code)
+}
+
+func (e *childExitError) ExitCode() int { return e.code }

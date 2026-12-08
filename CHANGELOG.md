@@ -4,7 +4,24 @@
 
 ## Unreleased
 
-后续版本变更将在此记录。
+### Added
+
+- **Catalog 通用工具支持**：候选工具集合改为「内置表 + 本机可信签名 Catalog 快照」合并解析。Catalog 数据 PR 新增兼容工具后，`install`、`use`、`default`、`env`、`current`、补全、`.jkvrc` 校验和 `clean` 即生效，无需升级 jkv。激活变量使用快照声明的 `home_env`（优先于内置映射），未声明 `home_env` 的非内置工具会明确报错，而不是输出无效 shell 命令。
+- 新增 `jkv exec [工具 [版本]] -- <命令>`：以 jkv 管理的环境（`*_HOME`、`JKV_CURRENT_*`、`PATH`）运行单条命令，无需 shell hook；子命令退出码原样传播。适合脚本、IDE 运行配置和 CI。
+- 新增 `jkv init <shell> --auto-env`（bash/zsh/fish）：进入含 `.jkvrc` 的目录自动应用项目版本，离开时恢复默认版本；未安装的条目被跳过且不影响其他工具（手动 apply 输出跳过警告，auto-env 下静默）。PowerShell 暂不支持并明确报错。
+- `jkv env apply --file <路径>`：应用其他 key=value 版本文件（如 SDKMAN! 迁移的 `.sdkmanrc`）。
+- CI 冒烟覆盖三 shell 的 `--auto-env` 与 `jkv exec`。
+
+### Changed
+
+- 缓存命中安装改为硬链接暂存（失败回退复制），不再重复拷贝整个安装包。
+- 下载 User-Agent 携带真实版本号（此前固定 `jkv/0.2`）。
+- 「签名 catalog 未配置可信公钥」错误提示给出可操作指引（官方安装器内置密钥；源码构建设置 `JKV_CATALOG_KEY_ID`/`JKV_CATALOG_PUBLIC_KEY`）。
+- `internal/catalog` 版本比较与稳定版判断的预编译正则，避免每次调用重新编译。
+
+### Fixed
+
+- `docs/catalog.md` 移除指向不存在文档的链接，改指 jkv-catalog 的 schema 与维护指南。
 
 ## v0.0.3
 

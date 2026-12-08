@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fishandsheep/jkv/internal/catalog"
 	"github.com/fishandsheep/jkv/internal/store"
 )
 
@@ -52,7 +51,7 @@ func cmdClean(ctx context.Context, s *store.Store, args []string) error {
 	}
 	if len(args) > 1 {
 		candidate = args[1]
-		if !catalog.IsCandidate(candidate) {
+		if !loadRuntimeCatalog(s).IsCandidate(candidate) {
 			return usageErrorf("不支持工具 %q", candidate)
 		}
 	}

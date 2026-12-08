@@ -6,7 +6,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/fishandsheep/jkv/internal/catalog"
 	"github.com/fishandsheep/jkv/internal/store"
 )
 
@@ -14,7 +13,8 @@ var commandAliases = map[string]string{
 	"list": "list", "ls": "list",
 	"install": "install", "i": "install",
 	"repair": "repair",
-	"use":    "use", "u": "use",
+	"exec":   "exec", "ex": "exec",
+	"use": "use", "u": "use",
 	"default": "default", "d": "default",
 	"current": "current", "c": "current",
 	"uninstall": "uninstall", "rm": "uninstall",
@@ -30,7 +30,7 @@ var commandAliases = map[string]string{
 }
 
 var topLevelCompletions = []string{
-	"list", "ls", "install", "i", "repair", "use", "u", "default", "d", "current", "c",
+	"list", "ls", "install", "i", "repair", "exec", "ex", "use", "u", "default", "d", "current", "c",
 	"uninstall", "rm", "home", "h", "env", "e", "init", "in", "mirror", "m",
 	"self", "s",
 	"clean", "cl", "version", "v", "--version", "-v", "help", "--help", "-h",
@@ -38,13 +38,13 @@ var topLevelCompletions = []string{
 }
 
 func cmdComplete(ctx context.Context, s *store.Store, args []string) error {
-	for _, completion := range completions(ctx, s, args) {
+	for _, completion := range completions(ctx, s, loadRuntimeCatalog(s), args) {
 		fmt.Println(completion)
 	}
 	return nil
 }
 
-func completions(ctx context.Context, s *store.Store, args []string) []string {
+func completions(ctx context.Context, s *store.Store, rc *runtimeCatalog, args []string) []string {
 	if len(args) == 0 {
 		return topLevelCompletions
 	}
@@ -56,7 +56,7 @@ func completions(ctx context.Context, s *store.Store, args []string) []string {
 	if command == "" {
 		return nil
 	}
-	candidates := candidateNames()
+	candidates := rc.Names()
 	completed := args[1 : len(args)-1]
 	switch command {
 	case "list":
@@ -74,7 +74,7 @@ func completions(ctx context.Context, s *store.Store, args []string) []string {
 		if len(positionals) == 0 {
 			return matching(append(candidates, options...), prefix)
 		}
-		if len(positionals) == 1 && catalog.IsCandidate(positionals[0]) {
+		if len(positionals) == 1 && rc.IsCandidate(positionals[0]) {
 			return matching(append(installVersions(ctx, s, positionals[0]), options...), prefix)
 		}
 		if len(positionals) == 2 {
@@ -84,7 +84,15 @@ func completions(ctx context.Context, s *store.Store, args []string) []string {
 		if len(args) == 2 {
 			return matching(candidates, prefix)
 		}
-		if len(args) == 3 && catalog.IsCandidate(args[1]) {
+		if len(args) == 3 && rc.IsCandidate(args[1]) {
+			versions, _ := s.Installed(args[1])
+			return matching(versions, prefix)
+		}
+	case "exec":
+		if len(args) == 2 {
+			return matching(append(candidates, "--"), prefix)
+		}
+		if len(args) == 3 && rc.IsCandidate(args[1]) {
 			versions, _ := s.Installed(args[1])
 			return matching(versions, prefix)
 		}
@@ -121,7 +129,7 @@ func completions(ctx context.Context, s *store.Store, args []string) []string {
 		if len(args) == 3 && (args[1] == "downloads" || args[1] == "partials") {
 			return matching(candidates, prefix)
 		}
-		if len(args) == 4 && (args[1] == "downloads" || args[1] == "partials") && catalog.IsCandidate(args[2]) {
+		if len(args) == 4 && (args[1] == "downloads" || args[1] == "partials") && rc.IsCandidate(args[2]) {
 			return matching(s.CachedVersions(args[2]), prefix)
 		}
 	}
@@ -170,14 +178,6 @@ func omitOptions(values []string, options ...string) []string {
 		}
 	}
 	return positionals
-}
-
-func candidateNames() []string {
-	names := make([]string, 0, len(catalog.Candidates))
-	for _, candidate := range catalog.Candidates {
-		names = append(names, candidate.Name)
-	}
-	return names
 }
 
 func matching(values []string, prefix string) []string {

@@ -50,6 +50,12 @@ jkv use java 21-tem
 java -version
 ```
 
+`--auto-env` 让含 `.jkvrc` 的项目目录自动切换版本、离开时恢复默认：
+
+```sh
+eval "$(jkv init zsh --auto-env)"
+```
+
 支持 Bash、Zsh、Fish、PowerShell。更多安装方式见 [发布与安装](docs/release.md)。
 
 ## 基本命令
@@ -60,6 +66,7 @@ jkv install java 21-tem          # 简写：jkv i java 21-tem
 jkv install maven                # 安装最新稳定版
 jkv use java 21-tem              # 简写：jkv u；仅当前终端
 jkv default java 21-tem          # 简写：jkv d；新终端默认
+jkv exec java 21 -- java -version  # 以 jkv 环境运行命令，无需 shell hook
 jkv current                      # 简写：jkv c
 jkv home java                    # 输出当前安装目录
 jkv doctor                       # 检查环境、缓存和镜像
@@ -104,11 +111,11 @@ jkv 消费已签名 Catalog Snapshot（自 v0.0.3 起为唯一版本来源）：
 
 ## 未来计划
 
-代码已具备签名 Catalog 的核心链路：客户端验签、CNB/GitHub 双端点、可信缓存与防回滚，以及 Catalog 构建和发布流水线。接下来保持小而可验证：
+代码已具备签名 Catalog 的核心链路：客户端验签、CNB/GitHub 双端点、可信缓存与防回滚，以及 Catalog 构建和发布流水线。Catalog 通用 Candidate 的 shell 激活（`home_env`）与动态补全已完成：新增兼容工具只需数据 PR，无需发新版 jkv。接下来保持小而可验证：
 
 1. 完成真实 Catalog 的端到端验收与正式发布反馈闭环。
-2. 完成 Catalog 通用 Candidate 的 shell 激活（传递 `home_env`）与动态补全，真正做到新增兼容工具无需发新版 jkv。
-3. 持续扩展审核过的版本与平台覆盖，完善 checksum、撤销和镜像健康检查。
+2. 持续扩展审核过的版本与工具覆盖（Kotlin、Scala 等兼容工具），完善 checksum、撤销和镜像健康检查。
+3. 工具链与分发集成：Gradle/Maven toolchains 自动发现 `$JKV_DIR/candidates`、Scoop/winget/Homebrew 分发、读取 `.sdkmanrc` 等迁移友好格式。
 
 ## 开发与贡献
 

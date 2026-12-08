@@ -9,6 +9,7 @@ func usage() {
   jkv list|ls [工具] [--refresh]      列出工具或在线版本
   jkv install|i <工具> [版本]         安装版本；支持 21-tem 等别名
   jkv repair <工具> <版本>            原子修复已安装版本
+  jkv exec|ex [工具 [版本]] -- <命令> 以 jkv 环境运行命令，无需 shell hook
   jkv use|u <工具> <版本>             当前终端切换（需 shell hook）
   jkv default|d <工具> <版本>         设置默认版本
   jkv current|c [工具]                显示当前生效版本
@@ -53,6 +54,15 @@ var commandHelp = map[string]string{
 
 按安装元数据原子修复已损坏的安装目录，失败时保留旧版本。
 `,
+	"exec": `用法: jkv exec|ex [工具 [版本]] -- <命令> [参数...]
+
+以 jkv 管理的环境运行命令：设置各工具的 *_HOME、JKV_CURRENT_* 和 PATH，
+只对本次命令生效，不需要 shell hook。适合脚本、IDE 运行配置和 CI。
+命令在 PATH 中查找时使用 jkv 注入的环境，jkv 管理的工具可直接调用。
+
+  jkv exec -- mvn -v                  # 使用所有默认版本
+  jkv exec java 21 -- java -version   # 覆盖单个工具版本
+`,
 	"use": `用法: jkv use|u <工具> <版本> [--shell bash|zsh|fish|powershell]
 
 切换当前终端的版本；需要 shell hook（jkv init），hook 会自动补 --shell。
@@ -79,14 +89,17 @@ var commandHelp = map[string]string{
 
 输出某版本的安装目录；省略版本用默认版本。
 `,
-	"env": `用法: jkv env|e [init|apply|clear] [--shell ...]
+	"env": `用法: jkv env|e [init|apply|clear] [--shell ...] [--file <路径>]
 
 不带参数输出默认版本的环境变量；init 在当前目录创建 .jkvrc；
-apply 应用 .jkvrc；clear 输出撤销环境变量的命令。
+apply 应用 .jkvrc（--file 可改用其他文件，如 .sdkmanrc）；
+clear 输出撤销环境变量的命令。
 `,
-	"init": `用法: jkv init|in <bash|zsh|fish|powershell|pwsh>
+	"init": `用法: jkv init|in <bash|zsh|fish|powershell|pwsh> [--auto-env]
 
 输出 shell hook 与补全脚本，按提示写入 shell 配置后 jkv use 生效。
+--auto-env 进入含 .jkvrc 的目录自动应用项目版本，离开时恢复默认版本；
+仅 bash、zsh 和 fish 支持。
 `,
 	"mirror": `用法: jkv mirror|m <maven|gradle> [--apply]
       jkv mirror|m status

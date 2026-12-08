@@ -8,7 +8,6 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/fishandsheep/jkv/internal/catalog"
 	"github.com/fishandsheep/jkv/internal/store"
 )
 
@@ -20,6 +19,7 @@ func cmdEnv(s *store.Store, args []string) error {
 	if shell == "" {
 		shell = guessedShell()
 	}
+	rc := loadRuntimeCatalog(s)
 	action := "defaults"
 	if len(args) > 0 {
 		action = args[0]
@@ -30,9 +30,9 @@ func cmdEnv(s *store.Store, args []string) error {
 		if err != nil {
 			return err
 		}
-		return printEnv(s, d, shell, true)
+		return printEnv(rc, s, d, shell, true, false)
 	case "clear":
-		return printClearEnv(s, shell)
+		return printClearEnv(rc, s, shell)
 	case "init":
 		if _, err := os.Stat(".jkvrc"); err == nil {
 			return stateErrorf(".jkvrc 已存在")
@@ -52,19 +52,51 @@ func cmdEnv(s *store.Store, args []string) error {
 		fmt.Println("已创建 .jkvrc")
 		return nil
 	case "apply":
-		d, err := readEnvFile(".jkvrc")
+		path, rest, err := envFileFlag(args[1:])
 		if err != nil {
 			return err
 		}
-		return printEnv(s, d, shell, true)
+		if len(rest) > 0 {
+			return usageErrorf("env apply 不支持参数 %q", rest[0])
+		}
+		d, err := readEnvFile(path, rc)
+		if err != nil {
+			return err
+		}
+		return printEnv(rc, s, d, shell, true, false)
 	default:
 		return usageErrorf("未知 env 动作 %q", action)
 	}
 }
 
-func readEnvFile(path string) (map[string]string, error) {
+// envFileFlag extracts --file <path> (default .jkvrc) from env arguments.
+func envFileFlag(args []string) (string, []string, error) {
+	path := ".jkvrc"
+	var out []string
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--file" {
+			if i+1 >= len(args) {
+				return "", nil, usageErrorf("--file 缺少值")
+			}
+			path = args[i+1]
+			i++
+			continue
+		}
+		if strings.HasPrefix(args[i], "--file=") {
+			path = strings.TrimPrefix(args[i], "--file=")
+			continue
+		}
+		out = append(out, args[i])
+	}
+	return path, out, nil
+}
+
+func readEnvFile(path string, rc *runtimeCatalog) (map[string]string, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, notFoundErrorf("未找到 %s；先运行 jkv env init", path)
+		}
 		return nil, err
 	}
 	m := map[string]string{}
@@ -74,7 +106,7 @@ func readEnvFile(path string) (map[string]string, error) {
 			continue
 		}
 		parts := strings.SplitN(line, "=", 2)
-		if len(parts) != 2 || !catalog.IsCandidate(strings.TrimSpace(parts[0])) || !validVersionValue(strings.TrimSpace(parts[1])) {
+		if len(parts) != 2 || !rc.IsCandidate(strings.TrimSpace(parts[0])) || !validVersionValue(strings.TrimSpace(parts[1])) {
 			return nil, usageErrorf("%s:%d 格式错误", path, n+1)
 		}
 		m[strings.TrimSpace(parts[0])] = strings.TrimSpace(parts[1])
@@ -93,14 +125,31 @@ var homeVars = map[string]string{
 	"groovy": "GROOVY_HOME", "jmeter": "JMETER_HOME", "tomcat": "CATALINA_HOME", "springboot": "SPRING_HOME",
 }
 
-func printEnv(s *store.Store, versions map[string]string, shell string, includeBin bool) error {
+// printEnv prints the shell commands that activate the given versions.
+// strict is for single-tool commands (use, default --shell): any failure is
+// fatal so the user never gets a silently partial switch. Multi-tool flows
+// (env defaults, env apply) pass strict=false: versions that cannot activate
+// are skipped with a stderr warning so one bad entry does not block the rest.
+func printEnv(rc *runtimeCatalog, s *store.Store, versions map[string]string, shell string, includeBin bool, strict bool) error {
 	for _, candidate := range sortedKeys(versions) {
 		version := versions[candidate]
 		home, err := s.Home(candidate, version)
 		if err != nil {
+			if !strict {
+				fmt.Fprintf(os.Stderr, "警告: 跳过 %s：%v\n", candidate, err)
+				continue
+			}
 			return err
 		}
-		name := homeVars[candidate]
+		name := rc.homeEnv(candidate)
+		if name == "" {
+			err := stateErrorf("无法激活 %s：catalog 未声明 home_env；请更新 jkv 或向 jkv-catalog 补充数据", candidate)
+			if !strict {
+				fmt.Fprintf(os.Stderr, "警告: %v\n", err)
+				continue
+			}
+			return err
+		}
 		switch shell {
 		case "bash", "zsh", "sh":
 			fmt.Printf("export %s=%s\n", name, shQuote(home))
@@ -138,9 +187,10 @@ func currentVar(candidate string) string {
 // printClearEnv prints the inverse of printEnv: unset the *_HOME and
 // JKV_CURRENT_* variables and remove jkv-managed bin directories from PATH.
 // JKV_DIR stays set because the PowerShell wrapper function depends on it.
-func printClearEnv(s *store.Store, shell string) error {
+func printClearEnv(rc *runtimeCatalog, s *store.Store, shell string) error {
+	names := rc.Names()
 	binDirs := []string{filepath.Join(s.Root, "bin")}
-	for _, candidate := range sortedKeys(homeVars) {
+	for _, candidate := range names {
 		versions, err := s.Installed(candidate)
 		if err != nil {
 			continue
@@ -151,27 +201,30 @@ func printClearEnv(s *store.Store, shell string) error {
 			}
 		}
 	}
-	var names []string
-	for _, candidate := range sortedKeys(homeVars) {
-		names = append(names, homeVars[candidate], currentVar(candidate))
+	var vars []string
+	for _, candidate := range names {
+		if home := rc.homeEnv(candidate); home != "" {
+			vars = append(vars, home)
+		}
+		vars = append(vars, currentVar(candidate))
 	}
 	switch shell {
 	case "bash", "zsh", "sh":
-		fmt.Printf("unset %s\n", strings.Join(names, " "))
+		fmt.Printf("unset %s\n", strings.Join(vars, " "))
 		quoted := make([]string, 0, len(binDirs))
 		for _, dir := range binDirs {
 			quoted = append(quoted, shQuote(dir))
 		}
 		fmt.Printf("for _d in %s; do PATH=\":$PATH:\"; PATH=\"${PATH//:\"$_d\":/:}\"; PATH=\"${PATH#:}\"; PATH=\"${PATH%%:}\"; done; unset _d\n", strings.Join(quoted, " "))
 	case "powershell", "pwsh":
-		for _, name := range names {
+		for _, name := range vars {
 			fmt.Printf("Remove-Item Env:%s -ErrorAction SilentlyContinue\n", name)
 		}
 		for _, dir := range binDirs {
 			fmt.Printf("$env:Path = ($env:Path -split [IO.Path]::PathSeparator | Where-Object { $_ -ne %s }) -join [IO.Path]::PathSeparator\n", psQuote(dir))
 		}
 	case "fish":
-		for _, name := range names {
+		for _, name := range vars {
 			fmt.Printf("set -e %s\n", name)
 		}
 		for _, dir := range binDirs {
@@ -184,10 +237,24 @@ func printClearEnv(s *store.Store, shell string) error {
 }
 
 func cmdInit(args []string) error {
-	if len(args) != 1 {
-		return usageErrorf("用法: jkv init <bash|zsh|fish|powershell>")
+	autoEnv := false
+	shell := ""
+	for _, arg := range args {
+		switch {
+		case arg == "--auto-env":
+			autoEnv = true
+		case strings.HasPrefix(arg, "--"):
+			return usageErrorf("init 不支持选项 %q", arg)
+		case shell == "":
+			shell = arg
+		default:
+			return usageErrorf("用法: jkv init <bash|zsh|fish|powershell> [--auto-env]")
+		}
 	}
-	switch args[0] {
+	if shell == "" {
+		return usageErrorf("用法: jkv init <bash|zsh|fish|powershell> [--auto-env]")
+	}
+	switch shell {
 	case "bash":
 		fmt.Printf(`jkv() {
   case "$1" in
@@ -205,7 +272,27 @@ _jkv_complete() {
 }
 complete -F _jkv_complete jkv
 eval "$(command jkv env --shell bash)"
-`, args[0])
+`, shell)
+		if autoEnv {
+			fmt.Print(`# jkv auto env: 进入含 .jkvrc 的目录自动应用，离开时恢复默认版本
+__jkv_auto_env() {
+  if [ "$PWD" = "${JKV_AUTO_LAST_DIR:-}" ]; then return 0; fi
+  if [ -f .jkvrc ]; then
+    eval "$(command jkv env --shell bash apply 2>/dev/null)" && JKV_AUTO_LAST_PROJECT=1
+  elif [ "${JKV_AUTO_LAST_PROJECT:-0}" = 1 ]; then
+    eval "$(command jkv env --shell bash defaults 2>/dev/null)"
+    JKV_AUTO_LAST_PROJECT=0
+  fi
+  export JKV_AUTO_LAST_PROJECT JKV_AUTO_LAST_DIR="$PWD"
+}
+if [[ $(declare -p PROMPT_COMMAND 2>/dev/null) == "declare -a"* ]]; then
+  [[ " ${PROMPT_COMMAND[*]} " == *" __jkv_auto_env "* ]] || PROMPT_COMMAND+=('__jkv_auto_env')
+else
+  case ";${PROMPT_COMMAND:-};" in *";__jkv_auto_env;"*) ;; *) PROMPT_COMMAND="__jkv_auto_env${PROMPT_COMMAND:+;$PROMPT_COMMAND}" ;; esac
+fi
+__jkv_auto_env
+`)
+		}
 	case "zsh":
 		fmt.Print(`jkv() {
   case "$1" in
@@ -226,6 +313,23 @@ fi
 compdef _jkv_complete jkv
 eval "$(command jkv env --shell zsh)"
 `)
+		if autoEnv {
+			fmt.Print(`# jkv auto env: 进入含 .jkvrc 的目录自动应用，离开时恢复默认版本
+__jkv_auto_env() {
+  if [ "$PWD" = "${JKV_AUTO_LAST_DIR:-}" ]; then return 0; fi
+  if [ -f .jkvrc ]; then
+    eval "$(command jkv env --shell zsh apply 2>/dev/null)" && JKV_AUTO_LAST_PROJECT=1
+  elif [ "${JKV_AUTO_LAST_PROJECT:-0}" = 1 ]; then
+    eval "$(command jkv env --shell zsh defaults 2>/dev/null)"
+    JKV_AUTO_LAST_PROJECT=0
+  fi
+  export JKV_AUTO_LAST_PROJECT JKV_AUTO_LAST_DIR="$PWD"
+}
+autoload -Uz add-zsh-hook
+add-zsh-hook chpwd __jkv_auto_env
+__jkv_auto_env
+`)
+		}
 	case "fish":
 		fmt.Print(`function jkv
   switch $argv[1]
@@ -249,6 +353,24 @@ end
 complete --command jkv --no-files --arguments '(__jkv_complete)'
 command jkv env --shell fish | source
 `)
+		if autoEnv {
+			fmt.Print(`# jkv auto env: 进入含 .jkvrc 的目录自动应用，离开时恢复默认版本
+function __jkv_auto_env --on-variable PWD
+  if test "$PWD" = "$JKV_AUTO_LAST_DIR"
+    return 0
+  end
+  if test -f .jkvrc
+    command jkv env --shell fish apply 2>/dev/null | source
+    set -g JKV_AUTO_LAST_PROJECT 1
+  else if test "$JKV_AUTO_LAST_PROJECT" = 1
+    command jkv env --shell fish defaults 2>/dev/null | source
+    set -g JKV_AUTO_LAST_PROJECT 0
+  end
+  set -g JKV_AUTO_LAST_DIR "$PWD"
+end
+__jkv_auto_env
+`)
+		}
 	case "powershell", "pwsh":
 		fmt.Printf(`function jkv {
   if ($args[0] -in @('use','u','default','d') -or ($args[0] -in @('env','e') -and $args[1] -ne 'init')) {
@@ -266,8 +388,14 @@ Register-ArgumentCompleter -CommandName jkv -ScriptBlock {
 }
 Invoke-Expression ((& (Join-Path $env:JKV_DIR 'bin/jkv.exe') env --shell powershell) -join "%cn")
 `, '`', '`')
+		if autoEnv {
+			return usageErrorf("powershell 暂不支持 --auto-env；仅 bash、zsh 和 fish 支持")
+		}
 	default:
-		return usageErrorf("不支持 shell %q", args[0])
+		if autoEnv {
+			return usageErrorf("%s 暂不支持 --auto-env；仅 bash、zsh 和 fish 支持", shell)
+		}
+		return usageErrorf("不支持 shell %q", shell)
 	}
 	return nil
 }

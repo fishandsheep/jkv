@@ -69,13 +69,19 @@ func CurrentPlatform() Platform {
 
 func IsCandidate(name string) bool { return candidateNames[name] }
 
+var (
+	milestoneVersionRE = regexp.MustCompile(`(^|[.-])M[0-9]`)
+	eaVersionRE        = regexp.MustCompile(`(^|[.+_-])EA([.+_-]|$)`)
+	versionNumberRE    = regexp.MustCompile(`[0-9]+`)
+)
+
 // stableVersion rejects pre-release identifiers during catalog validation.
 func stableVersion(s string) bool {
 	u := strings.ToUpper(s)
 	return !strings.Contains(u, "SNAPSHOT") && !strings.Contains(u, "RC") &&
-		!strings.Contains(u, "MILESTONE") && !regexp.MustCompile(`(^|[.-])M[0-9]`).MatchString(u) &&
+		!strings.Contains(u, "MILESTONE") && !milestoneVersionRE.MatchString(u) &&
 		!strings.Contains(u, "ALPHA") && !strings.Contains(u, "BETA") &&
-		!regexp.MustCompile(`(^|[.+_-])EA([.+_-]|$)`).MatchString(u)
+		!eaVersionRE.MatchString(u)
 }
 
 // VersionLess compares version strings numerically. Clients use it when
@@ -86,8 +92,7 @@ func VersionLess(a, b string) bool {
 
 func versionLess(a, b string) bool {
 	parts := func(s string) []int {
-		re := regexp.MustCompile(`[0-9]+`)
-		ms := re.FindAllString(strings.Split(s, "-")[0], -1)
+		ms := versionNumberRE.FindAllString(strings.Split(s, "-")[0], -1)
 		out := make([]int, len(ms))
 		for i, x := range ms {
 			fmt.Sscanf(x, "%d", &out[i])

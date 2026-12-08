@@ -25,4 +25,4 @@ jkv doctor --json
 
 ## 参与维护
 
-新版本或兼容的新工具请向 [jkv-catalog](https://github.com/fishandsheep/jkv-catalog) 提交 PR。Catalog 仓库 README 给出最短流程；协议细节见 [Catalog v1 规范](catalog-v1-spec.md)、[设计](catalog-v1-design.md) 与 [实施计划](catalog-v1-implementation-plan.md)。
+新版本或兼容的新工具请向 [jkv-catalog](https://github.com/fishandsheep/jkv-catalog) 提交 PR。Catalog 仓库 README 给出最短流程；协议细节见 [catalog v1 schema](https://github.com/fishandsheep/jkv-catalog/blob/main/schema/catalog-v1.schema.json) 与 [维护指南](https://github.com/fishandsheep/jkv-catalog/blob/main/docs/authoring.md)。
