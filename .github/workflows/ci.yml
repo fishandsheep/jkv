@@ -94,6 +94,9 @@ jobs:
             jkv exec java 17 -- bash -c "test \"$JAVA_HOME\" = \"'"$root"'/candidates/java/17\""
           '
           # Auto-env fires from PROMPT_COMMAND, which needs an interactive read loop.
+          # The single-quoted lines are evaluated by the inner interactive bash;
+          # suppress SC2016 (info) for the outer step script.
+          # shellcheck disable=SC2016
           printf '%s\n' \
             'eval "$(jkv init bash --auto-env)"' \
             'cd "$RUNNER_TEMP/jkv-shells/project"' \
