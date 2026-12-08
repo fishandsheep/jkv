@@ -21,6 +21,10 @@
 
 ### Fixed
 
+- `install <工具>`（省略版本）与前缀选择改为取数值最高版本（java 优先 Temurin）：Catalog sequence ≤23 的快照按字符串排序，live catalog 曾让 `install java` 解析到 Temurin 8。旧可信缓存用户在 Catalog 修复发布前也保持正确。
+- `jkv exec` 可执行文件按 jkv 注入的子进程 PATH 解析，jkv 管理的工具不在父 PATH 上也可直接调用。
+- `jkv exec java -- <命令>`（省略版本）正确回退默认版本；信号终止的子命令以 128+N 退出码传播。
+- `env apply` 遇到未安装条目跳过并警告，不再阻塞其余工具。
 - `docs/catalog.md` 移除指向不存在文档的链接，改指 jkv-catalog 的 schema 与维护指南。
 
 ## v0.0.3

@@ -53,7 +53,7 @@ CI（`.github/workflows/ci.yml`）：gofmt、vet、staticcheck、govulncheck、a
 
 ### 验证状态（最终）
 
-gofmt/vet/staticcheck/actionlint 全绿；`go test -short ./...` 与 `go test ./...` 全绿；覆盖率 cmd 76.9 / catalog 76.2 / store 74.1 / selfmanage 73.5（全部高于 CI 下限 60/70/70/70）；六平台交叉编译通过；三 shell 冒烟 + 全命令面 CLI 冒烟通过。全部未提交，工作区即交付物。
+gofmt/vet/staticcheck/actionlint 全绿；`go test -short ./...` 与 `go test ./...` 全绿；覆盖率 cmd 76.9 / catalog 76.2 / store 74.1 / selfmanage 73.5（全部高于 CI 下限 60/70/70/70）；六平台交叉编译通过；三 shell 冒烟 + 全命令面 CLI 冒烟通过。已提交：`5c04abd`（通用候选 + exec + auto-env）、排序防御 fix、`handoff.md`。
 
 ### 已知取舍（记录在案）
 
@@ -64,8 +64,14 @@ gofmt/vet/staticcheck/actionlint 全绿；`go test -short ./...` 与 `go test ./
 ## 3. 待维护者决策（阻塞项）
 
 1. **信任根进源码**：`go install`/源码构建因无编译期信任密钥不可用（报错已改为可操作指引）。密钥值在 GitHub Actions repo variables（`CATALOG_KEY_ID`、`CATALOG_ED25519_PUBLIC_KEY_BASE64`，API 未认证读不到）。**公开公钥无安全风险**（release 二进制已内置同一值）；拿到值后注入 `cmd/jkv/main.go` 的 `catalogKeyID`/`catalogPublicKeyBase64` 默认值即可，env 覆盖路径不变。
-2. **发布 jkv-catalog 的 home_env 数据**：审查 `~/code/jkv-catalog` 未提交改动 → 合并 → 手动跑 Publish catalog（或等周一自动发现）→ sequence 20 生效。
-3. **发版**：本仓库全部改动合入后按 `docs/release.md` 出 v0.0.4；`CHANGELOG.md` Unreleased 已写好。
+2. **发布 jkv-catalog sequence 24**：`~/code/jkv-catalog` 本地已就绪（home_env + newest-first 排序 + checksum 1115/1352 + 发布链修复），推送合并到 main 即触发 publish（或手动 dispatch）。**注意该仓库有一个并行 orchestrator 会话在工作**（详见 §3.5）。
+3. **发版**：本仓库合入后按 `docs/release.md` 出 v0.0.4；`CHANGELOG.md` Unreleased 已写好。
+4. **CHANGELOG 增补**：latest/prefix 数值取新修复应并入 v0.0.4 说明（fix 条目已在提交信息中）。
+5. **并行会话协调**（2026-12-09 发现）：jkv-catalog 有另一个 orchestrator 会话在跑——它做了 catalog 审计并修复了 P0 发布链断裂（11-15 起用户一直收 seq 19）、**严重排序 bug（live catalog 让 `install java` 装 Java 8）**、checksum 收割、liveness 检查；它提交并推送了 origin 的 #41–43 数据刷新，其未提交残余被本会话的 commit 收拢（`bf89a72`，两股工作已验证合一且全绿）。会话仍活跃（工作区持续变化）——**接手者在该仓库动手前先 `git status`/`git log` 确认没有并发写入**。
+
+## 3.5 客户端兼容性影响（catalog 排序修复的客户端侧）
+
+jkv-catalog seq ≤23 的快照按字符串排序，temurin 首个 release 是 8u512b09——live catalog（seq 19）直到今天都让 `install java` 装 Java 8。客户端已在 `selectRelease` 防御：latest/前缀选择取数值最高版本（java 优先 Temurin），旧可信缓存用户也正确。`list` 展示仍保持 catalog 顺序（契约不变）。
 
 ## 4. 路线图（按用户价值排序，源自 2026-12 竞品调研）
 
