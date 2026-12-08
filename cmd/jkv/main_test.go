@@ -213,7 +213,7 @@ func TestInstalledVersionCompletionSupportsAliases(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, command := range []string{"use", "u", "default", "d", "uninstall", "rm", "home", "h"} {
-		got := completions(context.Background(), s, []string{command, "java", "21"})
+		got := completions(context.Background(), s, loadRuntimeCatalog(s), []string{command, "java", "21"})
 		if !slices.Contains(got, version) {
 			t.Fatalf("%s completion = %v", command, got)
 		}
@@ -227,19 +227,19 @@ func TestInstallVersionCompletionUsesCatalogCache(t *testing.T) {
 		testSnapshotRelease{candidate: "java", vendor: "temurin", version: "17.0.16+8", selector: "17.0.16+8-tem", url: "https://example.test/jdk17.tar.gz", tier: "core"},
 	)
 
-	got := completions(context.Background(), s, []string{"install", "java", "21"})
+	got := completions(context.Background(), s, loadRuntimeCatalog(s), []string{"install", "java", "21"})
 	want := []string{"21.0.8+9-tem"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("install completion = %v, want %v", got, want)
 	}
-	if got := completions(context.Background(), s, []string{"i", "java", "lat"}); !slices.Equal(got, []string{"latest"}) {
+	if got := completions(context.Background(), s, loadRuntimeCatalog(s), []string{"i", "java", "lat"}); !slices.Equal(got, []string{"latest"}) {
 		t.Fatalf("install alias completion = %v", got)
 	}
 }
 
 func TestStaticArgumentCompletionsIncludeAcceptedAliases(t *testing.T) {
 	s := store.New(t.TempDir())
-	if got := completions(context.Background(), s, []string{"init", "p"}); !slices.Equal(got, []string{"powershell", "pwsh"}) {
+	if got := completions(context.Background(), s, loadRuntimeCatalog(s), []string{"init", "p"}); !slices.Equal(got, []string{"powershell", "pwsh"}) {
 		t.Fatalf("init completion = %v", got)
 	}
 }
@@ -249,10 +249,10 @@ func TestSelfCommandAliasesAndCompletions(t *testing.T) {
 		t.Fatalf("self aliases = %#v", commandAliases)
 	}
 	s := store.New(t.TempDir())
-	if got := completions(context.Background(), s, []string{"s", "u"}); !slices.Equal(got, []string{"uninstall", "up", "update"}) {
+	if got := completions(context.Background(), s, loadRuntimeCatalog(s), []string{"s", "u"}); !slices.Equal(got, []string{"uninstall", "up", "update"}) {
 		t.Fatalf("self subcommand completion = %v", got)
 	}
-	if got := completions(context.Background(), s, []string{"self", "rm", "--"}); !slices.Equal(got, []string{"--purge", "--yes"}) {
+	if got := completions(context.Background(), s, loadRuntimeCatalog(s), []string{"self", "rm", "--"}); !slices.Equal(got, []string{"--purge", "--yes"}) {
 		t.Fatalf("self option completion = %v", got)
 	}
 	for _, args := range [][]string{{"update", "extra"}, {"up", "extra"}, {"uninstall", "--bad"}, {"rm", "--yes"}} {
@@ -299,7 +299,7 @@ func TestCompletionCoversEveryCandidateAndCommandAlias(t *testing.T) {
 	seedTrustedCatalog(t, s, 1, specs...)
 
 	for _, command := range []string{"list", "ls", "install", "i", "use", "u", "default", "d", "current", "c", "uninstall", "rm", "home", "h"} {
-		got := completions(context.Background(), s, []string{command, ""})
+		got := completions(context.Background(), s, loadRuntimeCatalog(s), []string{command, ""})
 		for candidate := range versions {
 			if !slices.Contains(got, candidate) {
 				t.Errorf("%s candidate completion missing %s: %v", command, candidate, got)
@@ -309,7 +309,7 @@ func TestCompletionCoversEveryCandidateAndCommandAlias(t *testing.T) {
 
 	for _, command := range []string{"install", "i"} {
 		for candidate, version := range versions {
-			got := completions(context.Background(), s, []string{command, candidate, version})
+			got := completions(context.Background(), s, loadRuntimeCatalog(s), []string{command, candidate, version})
 			if !slices.Contains(got, version) {
 				t.Errorf("%s %s install completion missing %s: %v", command, candidate, version, got)
 			}
@@ -318,7 +318,7 @@ func TestCompletionCoversEveryCandidateAndCommandAlias(t *testing.T) {
 
 	for _, command := range []string{"use", "u", "default", "d", "uninstall", "rm", "home", "h"} {
 		for candidate, version := range versions {
-			got := completions(context.Background(), s, []string{command, candidate, version})
+			got := completions(context.Background(), s, loadRuntimeCatalog(s), []string{command, candidate, version})
 			if !slices.Contains(got, version) {
 				t.Errorf("%s %s installed completion missing %s: %v", command, candidate, version, got)
 			}
@@ -327,7 +327,7 @@ func TestCompletionCoversEveryCandidateAndCommandAlias(t *testing.T) {
 
 	for _, command := range []string{"clean", "cl"} {
 		for _, kind := range []string{"downloads"} {
-			got := completions(context.Background(), s, []string{command, kind, ""})
+			got := completions(context.Background(), s, loadRuntimeCatalog(s), []string{command, kind, ""})
 			for candidate := range versions {
 				if !slices.Contains(got, candidate) {
 					t.Errorf("%s %s completion missing %s: %v", command, kind, candidate, got)
@@ -335,7 +335,7 @@ func TestCompletionCoversEveryCandidateAndCommandAlias(t *testing.T) {
 			}
 		}
 		for candidate, version := range versions {
-			got := completions(context.Background(), s, []string{command, "downloads", candidate, version})
+			got := completions(context.Background(), s, loadRuntimeCatalog(s), []string{command, "downloads", candidate, version})
 			if !slices.Contains(got, version) {
 				t.Errorf("%s downloads %s completion missing %s: %v", command, candidate, version, got)
 			}
@@ -345,7 +345,7 @@ func TestCompletionCoversEveryCandidateAndCommandAlias(t *testing.T) {
 
 func TestCompletionCoversEveryTopLevelNameAndStaticArgument(t *testing.T) {
 	s := store.New(t.TempDir())
-	topLevel := completions(context.Background(), s, []string{""})
+	topLevel := completions(context.Background(), s, loadRuntimeCatalog(s), []string{""})
 	for name := range commandAliases {
 		if !slices.Contains(topLevel, name) {
 			t.Errorf("top-level completion missing %s: %v", name, topLevel)
@@ -363,7 +363,7 @@ func TestCompletionCoversEveryTopLevelNameAndStaticArgument(t *testing.T) {
 	}
 	for _, test := range tests {
 		for _, command := range test.commands {
-			got := completions(context.Background(), s, []string{command, ""})
+			got := completions(context.Background(), s, loadRuntimeCatalog(s), []string{command, ""})
 			if !slices.Equal(got, test.want) {
 				t.Errorf("%s completion = %v, want %v", command, got, test.want)
 			}
@@ -382,7 +382,7 @@ func TestCompletionSupportsListAndInstallOptionsBeforePositionals(t *testing.T) 
 		{"install", "--default", ""},
 		{"i", "--default", ""},
 	} {
-		got := completions(context.Background(), s, args)
+		got := completions(context.Background(), s, loadRuntimeCatalog(s), args)
 		if !slices.Contains(got, "maven") {
 			t.Errorf("completion %v missing maven: %v", args, got)
 		}
@@ -391,7 +391,7 @@ func TestCompletionSupportsListAndInstallOptionsBeforePositionals(t *testing.T) 
 		{"install", "--default", "maven", ""},
 		{"i", "maven", "--default", ""},
 	} {
-		got := completions(context.Background(), s, args)
+		got := completions(context.Background(), s, loadRuntimeCatalog(s), args)
 		if !slices.Contains(got, version) {
 			t.Errorf("completion %v missing %s: %v", args, version, got)
 		}
@@ -516,7 +516,7 @@ func TestReadEnvFileRejectsPathSegments(t *testing.T) {
 	if err := os.WriteFile(path, []byte("java=../../../tmp/tool\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := readEnvFile(path); err == nil {
+	if _, err := readEnvFile(path, loadRuntimeCatalog(store.New(t.TempDir()))); err == nil {
 		t.Fatal("expected path-like version to be rejected")
 	}
 }

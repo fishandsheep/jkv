@@ -18,6 +18,10 @@ import (
 
 const catalogCacheTTL = 6 * time.Hour
 
+// trustRootMissingMessage guides source-build users; release binaries embed
+// the trust root and never see this error.
+const trustRootMissingMessage = "签名 catalog 未配置可信公钥；官方安装的 jkv 已内置信任密钥，源码构建请设置 JKV_CATALOG_KEY_ID 与 JKV_CATALOG_PUBLIC_KEY（见 docs/release.md）"
+
 var clientVersionRE = regexp.MustCompile(`^v?([0-9]+)\.([0-9]+)\.([0-9]+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$`)
 
 func loadReleases(ctx context.Context, s *store.Store, candidate string, refresh, quiet bool) ([]catalog.Release, error) {
@@ -42,7 +46,7 @@ func catalogSettings() (map[string]ed25519.PublicKey, []catalog.Endpoint, error)
 	}
 	key, err := base64.StdEncoding.DecodeString(encodedKey)
 	if err != nil || len(key) != ed25519.PublicKeySize || catalogConfiguredKeyID() == "" {
-		return nil, nil, stateErrorf("签名 catalog 未配置可信公钥")
+		return nil, nil, stateErrorf("%s", trustRootMissingMessage)
 	}
 	primary := os.Getenv("JKV_CATALOG_ENDPOINT")
 	if primary == "" {
@@ -200,7 +204,7 @@ func verifiedTrustedSnapshot(state store.TrustedCatalogState, keys map[string]ed
 		return verifiedSnapshot{}, os.ErrNotExist
 	}
 	if len(keys) == 0 {
-		return verifiedSnapshot{}, stateErrorf("签名 catalog 未配置可信公钥")
+		return verifiedSnapshot{}, stateErrorf("%s", trustRootMissingMessage)
 	}
 	current := state.Snapshots[0]
 	for _, snapshot := range state.Snapshots[1:] {

@@ -6,7 +6,6 @@ import (
 	"os"
 	"strings"
 
-	"github.com/fishandsheep/jkv/internal/catalog"
 	"github.com/fishandsheep/jkv/internal/store"
 )
 
@@ -43,7 +42,7 @@ func cmdUse(s *store.Store, args []string) error {
 		return usageErrorf("二进制无法修改父进程环境；先加载: %s", shellInitHint(guessedShell()))
 	}
 	fmt.Fprintf(os.Stderr, "已切换当前终端: %s %s\n", args[0], v)
-	return printEnv(s, map[string]string{args[0]: v}, shell, false)
+	return printEnv(loadRuntimeCatalog(s), s, map[string]string{args[0]: v}, shell, false, true)
 }
 
 func cmdDefault(s *store.Store, args []string) error {
@@ -63,7 +62,7 @@ func cmdDefault(s *store.Store, args []string) error {
 	}
 	if shell != "" {
 		fmt.Fprintf(os.Stderr, "已设置默认版本: %s %s\n", args[0], v)
-		return printEnv(s, map[string]string{args[0]: v}, shell, false)
+		return printEnv(loadRuntimeCatalog(s), s, map[string]string{args[0]: v}, shell, false, true)
 	}
 	fmt.Printf("已设置默认版本: %s %s\n", args[0], v)
 	return nil
@@ -114,9 +113,9 @@ func cmdCurrent(ctx context.Context, s *store.Store, args []string) error {
 		fmt.Println(v)
 		return nil
 	}
-	for _, c := range catalog.Candidates {
-		if v := os.Getenv(currentVar(c.Name)); v != "" {
-			d[c.Name] = v
+	for _, name := range loadRuntimeCatalog(s).Names() {
+		if v := os.Getenv(currentVar(name)); v != "" {
+			d[name] = v
 		}
 	}
 	keys := sortedKeys(d)

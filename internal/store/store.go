@@ -31,6 +31,8 @@ type Store struct {
 	RetryBase time.Duration
 	// NoProgressTimeout cancels a response body that yields no bytes for this long.
 	NoProgressTimeout time.Duration
+	// UserAgent identifies jkv to artifact hosts. main injects the release version.
+	UserAgent string
 }
 
 var (
@@ -93,6 +95,7 @@ func New(root string) *Store {
 		RetryMax:          3,
 		RetryBase:         100 * time.Millisecond,
 		NoProgressTimeout: 60 * time.Second,
+		UserAgent:         "jkv",
 	}
 }
 
@@ -305,7 +308,7 @@ func (s *Store) obtainArchive(ctx context.Context, r catalog.Release, staging st
 	}
 	archive, cached := s.validCachedArchive(r)
 	if cached {
-		err := copyPath(archive, staging)
+		err := linkOrCopyPath(archive, staging)
 		cacheLock.release()
 		if err != nil {
 			return "", err
@@ -360,11 +363,22 @@ func (s *Store) obtainArchive(ctx context.Context, r catalog.Release, staging st
 	if err := s.saveArchiveMetadata(r, sum); err != nil {
 		return "", err
 	}
-	if err := copyPath(archive, staging); err != nil {
+	if err := linkOrCopyPath(archive, staging); err != nil {
 		return "", err
 	}
 	_ = os.RemoveAll(partialDir)
 	return staging, nil
+}
+
+// linkOrCopyPath stages a cached archive without duplicating its bytes when
+// the filesystem supports hard links. Extraction only reads the staged file,
+// so sharing the inode with the cache entry is safe; on filesystems without
+// hard link support it falls back to a full copy.
+func linkOrCopyPath(src, dst string) error {
+	if err := os.Link(src, dst); err == nil {
+		return nil
+	}
+	return copyPath(src, dst)
 }
 
 func copyPath(src, dst string) error {
@@ -453,7 +467,7 @@ func (s *Store) downloadAttempt(ctx context.Context, release catalog.Release, pa
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("User-Agent", "jkv/0.2")
+	req.Header.Set("User-Agent", s.userAgent())
 	if offset > 0 {
 		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", offset))
 	}
@@ -527,6 +541,14 @@ func (s *Store) downloadAttempt(ctx context.Context, release catalog.Release, pa
 		fmt.Fprintln(progress)
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// userAgent falls back to a plain identifier when the version was never injected.
+func (s *Store) userAgent() string {
+	if s.UserAgent != "" {
+		return s.UserAgent
+	}
+	return "jkv"
 }
 
 func (s *Store) downloadHTTPClient(release catalog.Release) *http.Client {

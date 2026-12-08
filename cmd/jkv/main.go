@@ -31,6 +31,12 @@ var (
 
 func main() {
 	if err := run(context.Background(), os.Args[1:]); err != nil {
+		var child *childExitError
+		if errors.As(err, &child) {
+			// The wrapped command already reported its own failure; only the
+			// exit code propagates.
+			os.Exit(exitCodeFor(err))
+		}
 		fmt.Fprintln(os.Stderr, "错误:", err)
 		os.Exit(exitCodeFor(err))
 	}
@@ -45,6 +51,17 @@ const (
 )
 
 func exitCodeFor(err error) int {
+	var child *childExitError
+	if errors.As(err, &child) {
+		if child.code < 0 {
+			// The child died to a signal; use the conventional 128+N code.
+			return 128 - child.code
+		}
+		if child.code == 0 {
+			return 1
+		}
+		return child.code
+	}
 	var cliErr *cliError
 	if errors.As(err, &cliErr) {
 		return cliErr.code
@@ -85,6 +102,7 @@ func run(ctx context.Context, args []string) error {
 		}
 	}
 	s := store.New(store.DefaultRoot())
+	s.UserAgent = "jkv/" + version
 	switch args[0] {
 	case "list", "ls":
 		return cmdList(ctx, s, args[1:])
@@ -108,6 +126,8 @@ func run(ctx context.Context, args []string) error {
 		return cmdEnv(s, args[1:])
 	case "init", "in":
 		return cmdInit(args[1:])
+	case "exec", "ex":
+		return cmdExec(ctx, s, args[1:])
 	case "mirror", "m":
 		return cmdMirror(ctx, args[1:])
 	case "clean", "cl":

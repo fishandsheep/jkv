@@ -28,6 +28,12 @@ jkv install java 21-tem
 jkv use java 21-tem
 ```
 
+`--auto-env` applies a project `.jkvrc` on entering its directory and restores defaults on leaving:
+
+```sh
+eval "$(jkv init zsh --auto-env)"
+```
+
 ## Everyday commands
 
 ```sh
@@ -35,6 +41,7 @@ jkv list java             # alias: jkv ls java
 jkv install java 21-tem   # alias: jkv i
 jkv use java 21-tem       # alias: jkv u; current shell
 jkv default java 21-tem   # alias: jkv d; new shells
+jkv exec java 21 -- java -version   # run a command with the jkv environment, no shell hook needed
 jkv current               # alias: jkv c
 jkv doctor
 jkv self update           # alias: jkv s up
