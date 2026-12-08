@@ -14,12 +14,13 @@ import (
 
 var version = "dev"
 
-// Release workflow injects catalog trust values into release binaries. Self
-// endpoint values are test seams; release binaries use the fixed HTTPS defaults.
-
+// Release workflows may override these via -ldflags. The values are compiled
+// into every build — including `go install` — so source builds verify signed
+// catalog snapshots exactly like release binaries; a public key is a trust
+// anchor, not a secret. Env vars override at runtime (see catalogSettings).
 var (
-	catalogKeyID              = ""
-	catalogPublicKeyBase64    = ""
+	catalogKeyID              = "catalog-2026-a"
+	catalogPublicKeyBase64    = "iG98ytno84WRYKkhzo3v089LBbFlkQ30ksdlZniXH4M="
 	catalogCNBDownloadBase    = "https://cnb.cool/fishandsheep/jkv-catalog/-/releases/download"
 	catalogGitHubDownloadBase = "https://github.com/fishandsheep/jkv-catalog/releases/download"
 	catalogHTTPClient         = http.DefaultClient

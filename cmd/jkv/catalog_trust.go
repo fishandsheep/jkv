@@ -18,9 +18,10 @@ import (
 
 const catalogCacheTTL = 6 * time.Hour
 
-// trustRootMissingMessage guides source-build users; release binaries embed
-// the trust root and never see this error.
-const trustRootMissingMessage = "签名 catalog 未配置可信公钥；官方安装的 jkv 已内置信任密钥，源码构建请设置 JKV_CATALOG_KEY_ID 与 JKV_CATALOG_PUBLIC_KEY（见 docs/release.md）"
+// trustRootMissingMessage covers the only cases where verification cannot
+// start: the trust variables were explicitly emptied or given an invalid
+// key. Unset variables use the key compiled into every binary.
+const trustRootMissingMessage = "签名 catalog 未配置可信公钥：JKV_CATALOG_KEY_ID / JKV_CATALOG_PUBLIC_KEY 被显式置空或包含无效公钥；删除这两个环境变量即可使用内置信任密钥"
 
 var clientVersionRE = regexp.MustCompile(`^v?([0-9]+)\.([0-9]+)\.([0-9]+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$`)
 
@@ -32,20 +33,14 @@ func loadReleases(ctx context.Context, s *store.Store, candidate string, refresh
 	return releasesFromSnapshot(snapshot, candidate, catalog.CurrentPlatform())
 }
 
-func catalogConfiguredKeyID() string {
-	if value := os.Getenv("JKV_CATALOG_KEY_ID"); value != "" {
-		return value
-	}
-	return catalogKeyID
-}
-
 func catalogSettings() (map[string]ed25519.PublicKey, []catalog.Endpoint, error) {
-	encodedKey := os.Getenv("JKV_CATALOG_PUBLIC_KEY")
-	if encodedKey == "" {
-		encodedKey = catalogPublicKeyBase64
+	keyID := envOrEmbedded("JKV_CATALOG_KEY_ID", catalogKeyID)
+	encodedKey := envOrEmbedded("JKV_CATALOG_PUBLIC_KEY", catalogPublicKeyBase64)
+	if keyID == "" || encodedKey == "" {
+		return nil, nil, stateErrorf("%s", trustRootMissingMessage)
 	}
 	key, err := base64.StdEncoding.DecodeString(encodedKey)
-	if err != nil || len(key) != ed25519.PublicKeySize || catalogConfiguredKeyID() == "" {
+	if err != nil || len(key) != ed25519.PublicKeySize {
 		return nil, nil, stateErrorf("%s", trustRootMissingMessage)
 	}
 	primary := os.Getenv("JKV_CATALOG_ENDPOINT")
@@ -60,7 +55,18 @@ func catalogSettings() (map[string]ed25519.PublicKey, []catalog.Endpoint, error)
 	if fallback != "" {
 		endpoints = append(endpoints, catalog.ReleaseEndpoint("GitHub", fallback))
 	}
-	return map[string]ed25519.PublicKey{catalogConfiguredKeyID(): ed25519.PublicKey(key)}, endpoints, nil
+	return map[string]ed25519.PublicKey{keyID: ed25519.PublicKey(key)}, endpoints, nil
+}
+
+// envOrEmbedded prefers an explicitly set environment value. An empty
+// environment value counts as an explicit opt-out from the trust root (the
+// knob tests use to pin behavior to the built-in fallback); an unset variable
+// falls back to the value compiled into the binary.
+func envOrEmbedded(name, embedded string) string {
+	if value, present := os.LookupEnv(name); present {
+		return value
+	}
+	return embedded
 }
 
 func loadSignedSnapshot(ctx context.Context, s *store.Store, refresh, quiet bool) (catalog.Snapshot, error) {

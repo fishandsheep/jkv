@@ -522,6 +522,11 @@ func TestReadEnvFileRejectsPathSegments(t *testing.T) {
 }
 
 func TestRunListCandidatesJSON(t *testing.T) {
+	// Explicitly empty trust variables pin this test to the built-in fallback
+	// table so it never reads the runner's real catalog cache or network.
+	t.Setenv("JKV_CATALOG_KEY_ID", "")
+	t.Setenv("JKV_CATALOG_PUBLIC_KEY", "")
+	t.Setenv("JKV_DIR", t.TempDir())
 	output := captureStdout(t, func() error {
 		return run(context.Background(), []string{"list", "--json"})
 	})
