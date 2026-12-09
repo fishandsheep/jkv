@@ -4,19 +4,19 @@ jkv (Java Kit Version) is a China-network-friendly, cross-platform version manag
 
 [中文](README.md) · [command reference](docs/commands.md) · [troubleshooting](docs/troubleshooting.md) · [security](SECURITY.md)
 
-The current release is [`v0.0.3`](https://github.com/fishandsheep/jkv/releases/tag/v0.0.3). Core support covers Java (Temurin), Maven, and Gradle. Dragonwell, BiSheng, Ant, Groovy, JMeter, Tomcat, and Spring Boot CLI are beta; run `jkv list` for versions currently available on your platform.
+The current release is [`v0.0.4`](https://github.com/fishandsheep/jkv/releases/tag/v0.0.4). Core support covers Java (Temurin), Maven, and Gradle. Dragonwell, BiSheng, Ant, Groovy, JMeter, Tomcat, and Spring Boot CLI are beta; run `jkv list` for versions currently available on your platform.
 
 ## Quick start
 
 ```sh
-curl -fsSL https://cnb.cool/fishandsheep/jkv/-/releases/download/v0.0.3/install.sh | sh
+curl -fsSL https://cnb.cool/fishandsheep/jkv/-/releases/download/v0.0.4/install.sh | sh
 ```
 
 ```powershell
-irm https://cnb.cool/fishandsheep/jkv/-/releases/download/v0.0.3/install.ps1 | iex
+irm https://cnb.cool/fishandsheep/jkv/-/releases/download/v0.0.4/install.ps1 | iex
 ```
 
-The installer prefers CNB and falls back to GitHub only after a transfer failure; a checksum mismatch is terminal. Or download a binary from [Releases](https://github.com/fishandsheep/jkv/releases/latest), or run `go install github.com/fishandsheep/jkv/cmd/jkv@v0.0.3`. Binaries installed by `go install`, package managers, or manual copies are intentionally outside self-management.
+The installer prefers CNB and falls back to GitHub only after a transfer failure; a checksum mismatch is terminal. Or download a binary from [Releases](https://github.com/fishandsheep/jkv/releases/latest), or run `go install github.com/fishandsheep/jkv/cmd/jkv@v0.0.4`. Binaries installed by `go install`, package managers, or manual copies are intentionally outside self-management.
 
 Users on `v0.0.2` can reinstall or run `jkv self update`. Users on `v0.0.1` must run a `v0.0.2+` installer once to write the ownership receipt before upgrading.
 
@@ -54,6 +54,6 @@ Use `jkv env init` and `jkv env apply` to commit a project `.jkvrc`. Maven and G
 
 ## Catalog
 
-jkv manages local downloads and installations. [jkv-catalog](https://github.com/fishandsheep/jkv-catalog) reviews versions, platforms, URLs, and checksums. jkv consumes signed catalog snapshots (the sole version source since v0.0.3) and never downloads or executes remote provider code. See [Catalog usage](docs/catalog.md).
+jkv manages local downloads and installations. [jkv-catalog](https://github.com/fishandsheep/jkv-catalog) reviews versions, platforms, URLs, and checksums. jkv consumes signed catalog snapshots (the sole version source since v0.0.4) and never downloads or executes remote provider code. See [Catalog usage](docs/catalog.md).
 
 For all commands, JSON output, exit codes, contribution guidance, and source policy, start from the [Chinese README](README.md).

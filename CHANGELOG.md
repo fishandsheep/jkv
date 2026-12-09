@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+后续版本变更将在此记录。
+
+## v0.0.4（2026-12-09）
+
 ### Added
 
 - **Catalog 通用工具支持**：候选工具集合改为「内置表 + 本机可信签名 Catalog 快照」合并解析。Catalog 数据 PR 新增兼容工具后，`install`、`use`、`default`、`env`、`current`、补全、`.jkvrc` 校验和 `clean` 即生效，无需升级 jkv。激活变量使用快照声明的 `home_env`（优先于内置映射），未声明 `home_env` 的非内置工具会明确报错，而不是输出无效 shell 命令。
