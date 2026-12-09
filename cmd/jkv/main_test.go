@@ -463,6 +463,25 @@ func TestInitFishEmitsFunctionAndCompletion(t *testing.T) {
 	}
 }
 
+// The shell wrappers must forward the binary's typed exit codes: a bare
+// eval of empty output turns any failure into status 0 and scripts that
+// load the hook can no longer detect a failed use/default/env.
+func TestInitHooksPropagateFailureExitCodes(t *testing.T) {
+	tests := map[string][]string{
+		"bash": {"_jkv_out=$(command jkv \"$@\" --shell bash); _jkv_st=$?", "return $_jkv_st"},
+		"zsh":  {"_jkv_out=$(command jkv \"$@\" --shell zsh); _jkv_st=$?", "return $_jkv_st"},
+		"fish": {"set -l _jkv_st $status", "return $_jkv_st"},
+	}
+	for shell, wants := range tests {
+		script := captureStdout(t, func() error { return cmdInit([]string{shell}) })
+		for _, want := range wants {
+			if !strings.Contains(script, want) {
+				t.Errorf("%s init hook missing %q; hook failures would exit 0", shell, want)
+			}
+		}
+	}
+}
+
 func TestRunCurrentJSON(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("JKV_DIR", root)

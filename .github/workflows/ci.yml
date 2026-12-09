@@ -74,6 +74,10 @@ jobs:
             jkv init fish | source
             jkv use java 21
             test "$JKV_CURRENT_JAVA" = 21; and echo USE-OK
+            jkv use java 99.9.9 2>/dev/null
+            test "$status" = 3; and echo EXIT-OK
+            jkv env apply --file /nonexistent/jkvrc 2>/dev/null
+            test "$status" = 3; and echo APPLY-EXIT-OK
             complete -C "jkv in f" | grep -q fish; and echo COMPLETE-OK
             jkv init fish --auto-env | source
             cd "'"$root"'/project"; and test "$JAVA_HOME" = "'"$root"'/candidates/java/17"; and echo APPLY-OK
@@ -83,6 +87,8 @@ jobs:
             test -z "$JAVA_HOME"; and echo CLEAR-OK
           ' > "$root/fish.out"
           grep -qx USE-OK "$root/fish.out"
+          grep -qx EXIT-OK "$root/fish.out"
+          grep -qx APPLY-EXIT-OK "$root/fish.out"
           grep -qx COMPLETE-OK "$root/fish.out"
           grep -qx APPLY-OK "$root/fish.out"
           grep -qx RESTORE-OK "$root/fish.out"
@@ -93,6 +99,10 @@ jobs:
             eval "$(jkv init zsh)"
             jkv use java 21
             test "$JKV_CURRENT_JAVA" = 21 && echo USE-OK
+            jkv use java 99.9.9 2>/dev/null
+            [ "$?" = 3 ] && echo EXIT-OK
+            jkv env apply --file /nonexistent/jkvrc 2>/dev/null
+            [ "$?" = 3 ] && echo APPLY-EXIT-OK
             (( $+functions[_jkv_complete] )) && echo COMPLETE-OK
             eval "$(jkv init zsh --auto-env)"
             cd "'"$root"'/project" && test "$JAVA_HOME" = "'"$root"'/candidates/java/17" && echo APPLY-OK
@@ -102,6 +112,8 @@ jobs:
             [ -z "$JAVA_HOME" ] && echo CLEAR-OK
           ' > "$root/zsh.out"
           grep -qx USE-OK "$root/zsh.out"
+          grep -qx EXIT-OK "$root/zsh.out"
+          grep -qx APPLY-EXIT-OK "$root/zsh.out"
           grep -qx COMPLETE-OK "$root/zsh.out"
           grep -qx APPLY-OK "$root/zsh.out"
           grep -qx RESTORE-OK "$root/zsh.out"
@@ -117,12 +129,16 @@ jobs:
             'test "$JAVA_HOME" = "$RUNNER_TEMP/jkv-shells/candidates/java/17" && echo APPLY-OK' \
             'cd "$RUNNER_TEMP/jkv-shells"' \
             'test "$JAVA_HOME" = "$RUNNER_TEMP/jkv-shells/candidates/java/21" && echo RESTORE-OK' \
+            'jkv use java 99.9.9 2>/dev/null; test "$?" = 3 && echo EXIT-OK' \
+            'jkv env apply --file /nonexistent/jkvrc 2>/dev/null; test "$?" = 3 && echo APPLY-EXIT-OK' \
             'jkv exec java 17 -- bash -c "test \"\$JAVA_HOME\" = \"\$RUNNER_TEMP/jkv-shells/candidates/java/17\"" && echo EXEC-OK' \
             'jkv env clear' \
             'test -z "$JAVA_HOME" && echo CLEAR-OK' \
             | JKV_DIR="$root" PATH="$root/bin:$PATH" bash -i 2>/dev/null > "$root/bash.out" || true
           grep -qx APPLY-OK "$root/bash.out"
           grep -qx RESTORE-OK "$root/bash.out"
+          grep -qx EXIT-OK "$root/bash.out"
+          grep -qx APPLY-EXIT-OK "$root/bash.out"
           grep -qx EXEC-OK "$root/bash.out"
           grep -qx CLEAR-OK "$root/bash.out"
       - name: PSScriptAnalyzer

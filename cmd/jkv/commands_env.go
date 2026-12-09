@@ -257,10 +257,17 @@ func cmdInit(args []string) error {
 	switch shell {
 	case "bash":
 		fmt.Printf(`jkv() {
+  local _jkv_out _jkv_st
   case "$1" in
-    use|u|default|d) eval "$(command jkv "$@" --shell bash)" ;;
+    use|u|default|d)
+      _jkv_out=$(command jkv "$@" --shell bash); _jkv_st=$?
+      eval "$_jkv_out"; return $_jkv_st ;;
     env|e)
-      if [ "${2:-}" = "init" ]; then command jkv "$@"; else eval "$(command jkv "$@" --shell %s)"; fi ;;
+      if [ "${2:-}" = "init" ]; then command jkv "$@";
+      else
+        _jkv_out=$(command jkv "$@" --shell %s); _jkv_st=$?
+        eval "$_jkv_out"; return $_jkv_st
+      fi ;;
     *) command jkv "$@" ;;
   esac
 }
@@ -295,10 +302,17 @@ __jkv_auto_env
 		}
 	case "zsh":
 		fmt.Print(`jkv() {
+  local _jkv_out _jkv_st
   case "$1" in
-    use|u|default|d) eval "$(command jkv "$@" --shell zsh)" ;;
+    use|u|default|d)
+      _jkv_out=$(command jkv "$@" --shell zsh); _jkv_st=$?
+      eval "$_jkv_out"; return $_jkv_st ;;
     env|e)
-      if [ "${2:-}" = "init" ]; then command jkv "$@"; else eval "$(command jkv "$@" --shell zsh)"; fi ;;
+      if [ "${2:-}" = "init" ]; then command jkv "$@";
+      else
+        _jkv_out=$(command jkv "$@" --shell zsh); _jkv_st=$?
+        eval "$_jkv_out"; return $_jkv_st
+      fi ;;
     *) command jkv "$@" ;;
   esac
 }
@@ -334,12 +348,22 @@ __jkv_auto_env
 		fmt.Print(`function jkv
   switch $argv[1]
     case use u default d
-      command jkv $argv --shell fish | source
+      set -l _jkv_out (command jkv $argv --shell fish)
+      set -l _jkv_st $status
+      if test -n "$_jkv_out"
+        string join \n -- $_jkv_out | source
+      end
+      return $_jkv_st
     case env e
       if test "$argv[2]" = init
         command jkv $argv
       else
-        command jkv $argv --shell fish | source
+        set -l _jkv_out (command jkv $argv --shell fish)
+        set -l _jkv_st $status
+        if test -n "$_jkv_out"
+          string join \n -- $_jkv_out | source
+        end
+        return $_jkv_st
       end
     case '*'
       command jkv $argv
