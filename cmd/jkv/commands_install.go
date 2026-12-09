@@ -59,7 +59,7 @@ func cmdInstall(ctx context.Context, s *store.Store, args []string) error {
 	}
 	options := optionsFromContext(ctx)
 	if r.ChecksumURL == "" && r.ChecksumValue == "" {
-		fmt.Fprintln(os.Stderr, "警告: 此镜像未提供同源 SHA-256；下载仅由 HTTPS 保护。")
+		fmt.Fprintln(os.Stderr, "警告: 此镜像未提供同源校验和；下载仅由 HTTPS 保护。")
 	}
 	if !options.Quiet {
 		fmt.Fprintf(os.Stderr, "安装 %s %s，来源 %s\n", candidate, r.Version, hostOf(r.URL))

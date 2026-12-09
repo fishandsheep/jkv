@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -493,11 +494,17 @@ func validateArtifact(artifact Artifact) error {
 		seenHosts[normalized] = true
 	}
 	if artifact.Checksum != nil {
-		if artifact.Checksum.Algorithm != "sha256" {
+		switch artifact.Checksum.Algorithm {
+		case "sha256":
+			if len(artifact.Checksum.Value) != sha256.Size*2 {
+				return errors.New("checksum value must be 64 hexadecimal characters")
+			}
+		case "sha512":
+			if len(artifact.Checksum.Value) != sha512.Size*2 {
+				return errors.New("checksum value must be 128 hexadecimal characters")
+			}
+		default:
 			return fmt.Errorf("unsupported checksum algorithm %q", artifact.Checksum.Algorithm)
-		}
-		if len(artifact.Checksum.Value) != sha256.Size*2 {
-			return errors.New("checksum value must be 64 hexadecimal characters")
 		}
 		if _, err := hex.DecodeString(artifact.Checksum.Value); err != nil {
 			return fmt.Errorf("checksum value is not hexadecimal: %w", err)

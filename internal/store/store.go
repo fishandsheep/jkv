@@ -7,10 +7,12 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"net/http"
 	"net/url"
@@ -338,10 +340,10 @@ func (s *Store) obtainArchive(ctx context.Context, r catalog.Release, staging st
 	if r.ChecksumValue != "" {
 		if !strings.EqualFold(sum, r.ChecksumValue) {
 			_ = os.Remove(tmpPath)
-			return "", fmt.Errorf("%w: Catalog SHA-256 不匹配", ErrIntegrity)
+			return "", fmt.Errorf("%w: Catalog 校验和不匹配", ErrIntegrity)
 		}
 	} else if r.ChecksumURL != "" {
-		if err := s.verifyChecksum(ctx, r.ChecksumURL, sum); err != nil {
+		if err := s.verifyChecksum(ctx, r.ChecksumURL, sum, r.ChecksumAlgorithm); err != nil {
 			_ = os.Remove(tmpPath)
 			return "", err
 		}
@@ -497,7 +499,7 @@ func (s *Store) downloadAttempt(ctx context.Context, release catalog.Release, pa
 		return "", err
 	}
 	defer f.Close()
-	h := sha256.New()
+	h := newDigest(release.ChecksumAlgorithm)
 	if appendResponse {
 		existing, err := os.Open(path)
 		if err != nil {
@@ -641,14 +643,32 @@ func (p *progressReader) Read(b []byte) (int, error) {
 	return n, err
 }
 
-func (s *Store) verifyChecksum(ctx context.Context, rawURL, got string) error {
+// newDigest selects the streaming hash for a release checksum algorithm.
+// The catalog layer already validated the algorithm; empty or unrecognized
+// values fall back to SHA-256.
+func newDigest(algorithm string) hash.Hash {
+	if algorithm == "sha512" {
+		return sha512.New()
+	}
+	return sha256.New()
+}
+
+// digestHexLength is the expected lowercase-hex digest length per algorithm.
+func digestHexLength(algorithm string) int {
+	if algorithm == "sha512" {
+		return sha512.Size * 2
+	}
+	return sha256.Size * 2
+}
+
+func (s *Store) verifyChecksum(ctx context.Context, rawURL, got, algorithm string) error {
 	attempts := s.RetryMax
 	if attempts < 1 {
 		attempts = 1
 	}
 	var lastErr error
 	for attempt := 0; attempt < attempts; attempt++ {
-		lastErr = s.verifyChecksumAttempt(ctx, rawURL, got)
+		lastErr = s.verifyChecksumAttempt(ctx, rawURL, got, algorithm)
 		if lastErr == nil || !errors.Is(lastErr, ErrNetwork) {
 			return lastErr
 		}
@@ -665,7 +685,7 @@ func (s *Store) verifyChecksum(ctx context.Context, rawURL, got string) error {
 	return lastErr
 }
 
-func (s *Store) verifyChecksumAttempt(ctx context.Context, rawURL, got string) error {
+func (s *Store) verifyChecksumAttempt(ctx context.Context, rawURL, got, algorithm string) error {
 	requestCtx := ctx
 	cancel := func() {}
 	if s.NoProgressTimeout > 0 {
@@ -686,14 +706,14 @@ func (s *Store) verifyChecksumAttempt(ctx context.Context, rawURL, got string) e
 		return fmt.Errorf("%w: 读取校验和失败: %v", ErrNetwork, err)
 	}
 	expected := strings.Fields(string(b))
-	if len(expected) == 0 || len(expected[0]) != 64 {
-		return fmt.Errorf("%w: 镜像返回无效 SHA-256", ErrIntegrity)
+	if len(expected) == 0 || len(expected[0]) != digestHexLength(algorithm) {
+		return fmt.Errorf("%w: 镜像返回无效校验和", ErrIntegrity)
 	}
 	if _, err := hex.DecodeString(expected[0]); err != nil {
-		return fmt.Errorf("%w: 镜像返回无效 SHA-256", ErrIntegrity)
+		return fmt.Errorf("%w: 镜像返回无效校验和", ErrIntegrity)
 	}
 	if !strings.EqualFold(expected[0], got) {
-		return fmt.Errorf("%w: SHA-256 不匹配: expected %s, got %s", ErrIntegrity, expected[0], got)
+		return fmt.Errorf("%w: 校验和不匹配: expected %s, got %s", ErrIntegrity, expected[0], got)
 	}
 	return nil
 }

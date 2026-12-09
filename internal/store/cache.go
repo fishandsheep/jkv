@@ -3,7 +3,6 @@ package store
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -43,7 +42,25 @@ type TrustedCatalogState struct {
 type archiveMetadata struct {
 	SchemaVersion int             `json:"schema_version"`
 	Release       catalog.Release `json:"release"`
-	SHA256        string          `json:"sha256"`
+	SHA256        string          `json:"sha256,omitempty"`
+	// Digest/DigestAlgorithm carry checksums for algorithms beyond SHA-256
+	// (e.g. sha512). Empty Digest means a legacy entry: SHA256 holds a
+	// SHA-256 digest.
+	Digest          string `json:"digest,omitempty"`
+	DigestAlgorithm string `json:"digest_algorithm,omitempty"`
+}
+
+// cachedDigest returns the stored digest and its algorithm for an archive
+// metadata entry, mapping legacy entries to SHA-256.
+func (m archiveMetadata) cachedDigest() (string, string) {
+	if m.Digest != "" {
+		algorithm := m.DigestAlgorithm
+		if algorithm == "" {
+			algorithm = "sha256"
+		}
+		return m.Digest, algorithm
+	}
+	return m.SHA256, "sha256"
 }
 
 type CleanResult struct {
@@ -277,11 +294,15 @@ func (s *Store) validCachedArchive(r catalog.Release) (string, bool) {
 	}
 	var metadata archiveMetadata
 	if json.Unmarshal(b, &metadata) != nil || metadata.SchemaVersion > stateSchemaVersion ||
-		metadata.Release.URL != r.URL || metadata.SHA256 == "" {
+		metadata.Release.URL != r.URL {
 		return "", false
 	}
-	sum, err := fileSHA256(archive)
-	if err != nil || !strings.EqualFold(sum, metadata.SHA256) {
+	stored, algorithm := metadata.cachedDigest()
+	if stored == "" {
+		return "", false
+	}
+	sum, err := fileDigest(archive, algorithm)
+	if err != nil || !strings.EqualFold(sum, stored) {
 		return "", false
 	}
 	if r.ChecksumValue != "" && !strings.EqualFold(sum, r.ChecksumValue) {
@@ -295,20 +316,35 @@ func (s *Store) saveArchiveMetadata(r catalog.Release, sum string) error {
 	if !ok {
 		return os.ErrInvalid
 	}
-	b, err := json.MarshalIndent(archiveMetadata{SchemaVersion: stateSchemaVersion, Release: r, SHA256: sum}, "", "  ")
+	entry := archiveMetadata{SchemaVersion: stateSchemaVersion, Release: r, Digest: sum, DigestAlgorithm: digestAlgorithm(r.ChecksumAlgorithm)}
+	if entry.DigestAlgorithm == "sha256" {
+		// Keep writing the legacy field for sha256 entries so older jkv
+		// binaries that share this cache directory keep working.
+		entry.SHA256 = sum
+	}
+	b, err := json.MarshalIndent(entry, "", "  ")
 	if err != nil {
 		return err
 	}
 	return atomicWrite(path, append(b, '\n'), 0o644)
 }
 
-func fileSHA256(path string) (string, error) {
+// digestAlgorithm normalizes a release checksum algorithm for cache
+// metadata; empty and unknown values mean SHA-256.
+func digestAlgorithm(algorithm string) string {
+	if algorithm == "sha512" {
+		return "sha512"
+	}
+	return "sha256"
+}
+
+func fileDigest(path, algorithm string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
-	h := sha256.New()
+	h := newDigest(algorithm)
 	if _, err := io.Copy(h, f); err != nil {
 		return "", err
 	}
