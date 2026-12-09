@@ -11,11 +11,18 @@
 
 ### 当前发布
 
-**v0.0.4（2026-12-09 已发布）**：GitHub Latest + CNB 双端（23 资产：六平台二进制/sha256/SPDX SBOM/sigstore provenance + 安装器）。已验证：CNB 脚本干净安装、`jkv version`、`s up` no-op、发布二进制 live 验签、SHA-256 对账。v0.0.4 起 `go install`/源码构建与官方二进制行为一致（信任根内置）。
+**v0.0.5（2026-12-09 已发布）**：GitHub Latest + CNB 双端。校验和算法升级的客户端阶段——按快照 `algorithm` 选择 sha256/sha512 流式哈希，`checksum_algorithm` 进 JSON；缓存元数据 `digest`/`digest_algorithm` 向后兼容。
 
-jkv-catalog: sequence 24 已发布（home_env 全候选、数值排序、checksum ~99%）。
+jkv-catalog: sequence 24 已发布；**sha512 能力就绪未启用**（`assemble --apache-sha512` 默认关）。
 
-历史：v0.0.3（2026-11-08，发布时 main 的 fish/zsh 冒烟已红——v0.0.4 修复，见 `9339767`）。
+### sha512 切换清单（下一个大版本的行动项）
+
+1. 确认 v0.0.5 采纳率达标（可用 `doctor --json` 聚合或发布下载量估计）。
+2. catalog: weekly discover / assemble 带 `--apache-sha512` → Apache 系工具写 `source: upstream` 的 sha512。
+3. catalog: 快照 `min_client_version` 提到 `0.0.5` 并发布——**旧客户端（≤v0.0.4）会明确收到升级提示并拒绝该快照**（这是设计行为，防止静默失去完整性保障）。
+4. 观察期后评估是否对 Gradle/Temurin/BiSheng 也切上游原生摘要格式。
+
+历史：v0.0.4（同日早些时候发布，通用候选激活/exec/auto-env/信任根内置批次）；v0.0.3（2026-11-08，发布时 main 的 fish/zsh 冒烟已红——v0.0.4 修复）。
 
 ### 质量基建（已就位，勿回退）
 
