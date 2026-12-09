@@ -596,8 +596,8 @@ func TestVerifyChecksumRejectsNonHexDigest(t *testing.T) {
 	}))
 	defer server.Close()
 	s := New(t.TempDir())
-	err := s.verifyChecksum(context.Background(), server.URL+"/archive.zip.sha256", strings.Repeat("z", 64))
-	if err == nil || !strings.Contains(err.Error(), "无效 SHA-256") {
+	err := s.verifyChecksum(context.Background(), server.URL+"/archive.zip.sha256", strings.Repeat("z", 64), "sha256")
+	if err == nil || !strings.Contains(err.Error(), "无效校验和") {
 		t.Fatalf("checksum error = %v", err)
 	}
 }
@@ -740,7 +740,7 @@ func TestCachedArchiveRejectsChangedCatalogChecksum(t *testing.T) {
 	if err := os.WriteFile(archive, []byte("archive"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	sum, err := fileSHA256(archive)
+	sum, err := fileDigest(archive, "sha256")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -928,7 +928,7 @@ func TestCachedReleaseAndVersions(t *testing.T) {
 	if err := os.WriteFile(archive, []byte("archive"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	sum, err := fileSHA256(archive)
+	sum, err := fileDigest(archive, "sha256")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -962,10 +962,10 @@ func TestVerifyChecksumSuccessAndMismatch(t *testing.T) {
 	}))
 	defer server.Close()
 	s := New(t.TempDir())
-	if err := s.verifyChecksum(context.Background(), server.URL+"/ok.sha256", digest); err != nil {
+	if err := s.verifyChecksum(context.Background(), server.URL+"/ok.sha256", digest, "sha256"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.verifyChecksum(context.Background(), server.URL+"/mismatch.sha256", digest); !errors.Is(err, ErrIntegrity) {
+	if err := s.verifyChecksum(context.Background(), server.URL+"/mismatch.sha256", digest, "sha256"); !errors.Is(err, ErrIntegrity) {
 		t.Fatalf("mismatch = %v", err)
 	}
 }
@@ -983,7 +983,7 @@ func TestVerifyChecksumRetriesTransientFailure(t *testing.T) {
 	defer server.Close()
 	s := New(t.TempDir())
 	s.RetryBase = time.Millisecond
-	if err := s.verifyChecksum(context.Background(), server.URL+"/archive.sha256", digest); err != nil {
+	if err := s.verifyChecksum(context.Background(), server.URL+"/archive.sha256", digest, "sha256"); err != nil {
 		t.Fatal(err)
 	}
 	if requests.Load() != 2 {

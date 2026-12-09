@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+### Added
+
+- **校验和支持 sha256|sha512 双算法**：客户端按快照声明的 `algorithm` 选择流式哈希（`checksum_algorithm` 进入 JSON 输出）；上游只有 SHA-512 的来源（如 Apache 官方 `.sha512`）从此可以接入目录。未知算法仍拒绝快照——配合目录端 `min_client_version` 协调发布。缓存元数据新增 `digest`/`digest_algorithm` 字段并向后兼容读取旧 `sha256` 条目。
+
 后续版本变更将在此记录。
 
 ## v0.0.4（2026-12-09）

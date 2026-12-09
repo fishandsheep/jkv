@@ -23,6 +23,7 @@ type Release struct {
 	AllowedRedirectHosts []string `json:"allowed_redirect_hosts,omitempty"`
 	ChecksumURL          string   `json:"checksum_url,omitempty"`
 	ChecksumValue        string   `json:"checksum_value,omitempty"`
+	ChecksumAlgorithm    string   `json:"checksum_algorithm,omitempty"`
 	Available            bool     `json:"available"`
 	AvailabilityKnown    bool     `json:"availability_known"`
 	AvailabilityStatus   string   `json:"availability_status"`

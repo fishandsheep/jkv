@@ -371,3 +371,55 @@ func readCatalogFixture(t *testing.T, name string) []byte {
 	}
 	return bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n"))
 }
+
+func TestSnapshotAcceptsSHA512ChecksumAndReleasesCarryAlgorithm(t *testing.T) {
+	load := func() Snapshot {
+		var snapshot Snapshot
+		if err := json.Unmarshal(readCatalogFixture(t, "catalog-v1-valid.json"), &snapshot); err != nil {
+			t.Fatal(err)
+		}
+		return snapshot
+	}
+	snapshot := load()
+	artifact := &snapshot.Candidates[0].Vendors[0].Releases[0].Artifacts[0]
+	artifact.Checksum.Algorithm = "sha512"
+	artifact.Checksum.Value = strings.Repeat("a", 128)
+	data, err := json.Marshal(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := ParseSnapshot(data)
+	if err != nil {
+		t.Fatalf("sha512 checksum rejected: %v", err)
+	}
+	found := false
+	for _, release := range parsed.Releases("java", Platform{OS: "linux", Arch: "x64"}) {
+		if release.ChecksumAlgorithm == "sha512" && release.ChecksumValue == strings.Repeat("a", 128) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("Releases did not carry the sha512 algorithm")
+	}
+
+	for name, value := range map[string]string{
+		"short sha512":      strings.Repeat("a", 127),
+		"unknown algorithm": strings.Repeat("a", 128),
+	} {
+		t.Run(name, func(t *testing.T) {
+			snapshot := load()
+			artifact := &snapshot.Candidates[0].Vendors[0].Releases[0].Artifacts[0]
+			artifact.Checksum.Value = value
+			if name == "unknown algorithm" {
+				artifact.Checksum.Algorithm = "sha3-256"
+			}
+			data, err := json.Marshal(snapshot)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := ParseSnapshot(data); err == nil {
+				t.Fatal("invalid checksum accepted")
+			}
+		})
+	}
+}

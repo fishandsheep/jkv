@@ -221,15 +221,15 @@ func (snapshot Snapshot) Releases(candidate string, platform Platform) []Release
 						if applicable == platform {
 							integrity := "https-only"
 							checksumURL := ""
+							checksumValue := ""
+							checksumAlgorithm := ""
 							if artifact.Checksum != nil {
 								integrity = "checksum"
 								checksumURL = artifact.Checksum.SourceURL
-							}
-							checksumValue := ""
-							if artifact.Checksum != nil {
 								checksumValue = artifact.Checksum.Value
+								checksumAlgorithm = artifact.Checksum.Algorithm
 							}
-							out = append(out, Release{Candidate: candidate, Version: release.Selector, Vendor: vendor.Name, ArtifactID: artifact.ArtifactID, SupportTier: release.SupportTier, IntegrityLevel: integrity, URL: artifact.URL, AllowedRedirectHosts: append([]string(nil), artifact.AllowedRedirectHosts...), ChecksumURL: checksumURL, ChecksumValue: checksumValue, Available: true, AvailabilityKnown: true, AvailabilityStatus: "catalog"})
+							out = append(out, Release{Candidate: candidate, Version: release.Selector, Vendor: vendor.Name, ArtifactID: artifact.ArtifactID, SupportTier: release.SupportTier, IntegrityLevel: integrity, URL: artifact.URL, AllowedRedirectHosts: append([]string(nil), artifact.AllowedRedirectHosts...), ChecksumURL: checksumURL, ChecksumValue: checksumValue, ChecksumAlgorithm: checksumAlgorithm, Available: true, AvailabilityKnown: true, AvailabilityStatus: "catalog"})
 							break
 						}
 					}
