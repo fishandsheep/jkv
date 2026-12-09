@@ -65,34 +65,48 @@ jobs:
           mkdir -p "$root/candidates/java/21/bin" "$root/candidates/java/17/bin" "$root/project"
           JKV_DIR="$root" "$root/bin/jkv" default java 21
           printf 'java=17\n' > "$root/project/.jkvrc"
+          # Every phase writes a marker only if its assertions held; the greps
+          # below turn each marker into a hard gate. env clear runs last: it
+          # removes the jkv bin directory from PATH by design, so nothing
+          # after it may call jkv by name.
           # shellcheck disable=SC2016
           JKV_DIR="$root" PATH="$root/bin:$PATH" fish -c '
             jkv init fish | source
             jkv use java 21
-            test "$JKV_CURRENT_JAVA" = 21
-            jkv env clear | source
-            complete -C "jkv in f" | grep -q fish
+            test "$JKV_CURRENT_JAVA" = 21; and echo USE-OK
+            complete -C "jkv in f" | grep -q fish; and echo COMPLETE-OK
             jkv init fish --auto-env | source
-            cd "'"$root"'/project"
-            test "$JAVA_HOME" = "'"$root"'/candidates/java/17"
-            cd "'"$root"'"
-            test "$JAVA_HOME" = "'"$root"'/candidates/java/21"
-            jkv exec java 17 -- bash -c "test \"$JAVA_HOME\" = \"'"$root"'/candidates/java/17\""
-          '
+            cd "'"$root"'/project"; and test "$JAVA_HOME" = "'"$root"'/candidates/java/17"; and echo APPLY-OK
+            cd "'"$root"'"; and test "$JAVA_HOME" = "'"$root"'/candidates/java/21"; and echo RESTORE-OK
+            jkv exec java 17 -- bash -c "test \"\$JAVA_HOME\" = \"'"$root"'/candidates/java/17\""; and echo EXEC-OK
+            jkv env clear | source
+            test -z "$JAVA_HOME"; and echo CLEAR-OK
+          ' > "$root/fish.out"
+          grep -qx USE-OK "$root/fish.out"
+          grep -qx COMPLETE-OK "$root/fish.out"
+          grep -qx APPLY-OK "$root/fish.out"
+          grep -qx RESTORE-OK "$root/fish.out"
+          grep -qx EXEC-OK "$root/fish.out"
+          grep -qx CLEAR-OK "$root/fish.out"
           # shellcheck disable=SC2016
           JKV_DIR="$root" PATH="$root/bin:$PATH" zsh -c '
             eval "$(jkv init zsh)"
             jkv use java 21
-            test "$JKV_CURRENT_JAVA" = 21
-            eval "$(jkv env clear --shell zsh)"
-            (( $+functions[_jkv_complete] ))
+            test "$JKV_CURRENT_JAVA" = 21 && echo USE-OK
+            (( $+functions[_jkv_complete] )) && echo COMPLETE-OK
             eval "$(jkv init zsh --auto-env)"
-            cd "'"$root"'/project"
-            test "$JAVA_HOME" = "'"$root"'/candidates/java/17"
-            cd "'"$root"'"
-            test "$JAVA_HOME" = "'"$root"'/candidates/java/21"
-            jkv exec java 17 -- bash -c "test \"$JAVA_HOME\" = \"'"$root"'/candidates/java/17\""
-          '
+            cd "'"$root"'/project" && test "$JAVA_HOME" = "'"$root"'/candidates/java/17" && echo APPLY-OK
+            cd "'"$root"'" && test "$JAVA_HOME" = "'"$root"'/candidates/java/21" && echo RESTORE-OK
+            jkv exec java 17 -- bash -c "test \"\$JAVA_HOME\" = \"'"$root"'/candidates/java/17\"" && echo EXEC-OK
+            jkv env clear
+            [ -z "$JAVA_HOME" ] && echo CLEAR-OK
+          ' > "$root/zsh.out"
+          grep -qx USE-OK "$root/zsh.out"
+          grep -qx COMPLETE-OK "$root/zsh.out"
+          grep -qx APPLY-OK "$root/zsh.out"
+          grep -qx RESTORE-OK "$root/zsh.out"
+          grep -qx EXEC-OK "$root/zsh.out"
+          grep -qx CLEAR-OK "$root/zsh.out"
           # Auto-env fires from PROMPT_COMMAND, which needs an interactive read loop.
           # The single-quoted lines are evaluated by the inner interactive bash;
           # suppress SC2016 (info) for the outer step script.
@@ -100,11 +114,17 @@ jobs:
           printf '%s\n' \
             'eval "$(jkv init bash --auto-env)"' \
             'cd "$RUNNER_TEMP/jkv-shells/project"' \
-            'test "$JAVA_HOME" = "$RUNNER_TEMP/jkv-shells/candidates/java/17"' \
+            'test "$JAVA_HOME" = "$RUNNER_TEMP/jkv-shells/candidates/java/17" && echo APPLY-OK' \
             'cd "$RUNNER_TEMP/jkv-shells"' \
-            'test "$JAVA_HOME" = "$RUNNER_TEMP/jkv-shells/candidates/java/21"' \
-            'jkv exec java 17 -- bash -c "test \"\$JAVA_HOME\" = \"\$RUNNER_TEMP/jkv-shells/candidates/java/17\"" && echo AUTO-ENV-SMOKE-OK' \
-            | JKV_DIR="$root" PATH="$root/bin:$PATH" bash -i 2>/dev/null | grep -q AUTO-ENV-SMOKE-OK
+            'test "$JAVA_HOME" = "$RUNNER_TEMP/jkv-shells/candidates/java/21" && echo RESTORE-OK' \
+            'jkv exec java 17 -- bash -c "test \"\$JAVA_HOME\" = \"\$RUNNER_TEMP/jkv-shells/candidates/java/17\"" && echo EXEC-OK' \
+            'jkv env clear' \
+            'test -z "$JAVA_HOME" && echo CLEAR-OK' \
+            | JKV_DIR="$root" PATH="$root/bin:$PATH" bash -i 2>/dev/null > "$root/bash.out" || true
+          grep -qx APPLY-OK "$root/bash.out"
+          grep -qx RESTORE-OK "$root/bash.out"
+          grep -qx EXEC-OK "$root/bash.out"
+          grep -qx CLEAR-OK "$root/bash.out"
       - name: PSScriptAnalyzer
         shell: pwsh
         run: |
